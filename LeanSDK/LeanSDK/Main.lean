@@ -251,6 +251,49 @@ def processFile (s : File) : M IO (CommandResponse ⊕ Error) := do
   catch e =>
     pure <| .inr ⟨e.toString⟩
 
+/-- Get diagnostics about the current session state. -/
+def getDiagnostics : M IO (Diagnostics ⊕ Error) := do
+  let searchPath := System.SearchPath.parse <| (← IO.getEnv "LEAN_PATH") |>.getD ""
+  let state ← get
+  let numCommandStates := state.cmdStates.size
+  let numProofStates := state.proofStates.size
+  let sysroot ← Lean.findSysroot
+
+  -- Get environment info from the most recent command state, if available
+  let (imports, modules, hasTopologyNamespace, hasEnvironment, numImports, numModules, numAllModules, envHash) :=
+    if numCommandStates > 0 then
+      match state.cmdStates[numCommandStates - 1]? with
+      | some cmdSnapshot =>
+        let env := cmdSnapshot.cmdState.env
+        let imports := env.header.imports.map (·.module) |>.toList
+        let modules := env.header.moduleNames.toList
+        let allModulesSize := env.allImportedModuleNames.size
+        -- Also try to get modules from allImportedModuleNames as fallback
+        let allModules := if modules.isEmpty then env.allImportedModuleNames.toList else modules
+        -- Try to check if Topology namespace exists by checking if any module starts with "Topology"
+        let hasTopology := allModules.any (fun m => m.toString.startsWith "Topology")
+        -- Debug: Create a simple identifier from imports/modules count
+        let envHashStr := some <| s!"{imports.length}i-{modules.length}m-{allModulesSize}a"
+        (imports, allModules, some hasTopology, true, imports.length, modules.length, allModulesSize, envHashStr)
+      | none => ([], [], none, false, 0, 0, 0, none)
+    else
+      ([], [], none, false, 0, 0, 0, none)
+
+  return .inl {
+    searchPath := searchPath,
+    numCommandStates,
+    numProofStates,
+    sysroot := toString sysroot,
+    imports,
+    modules,
+    hasTopologyNamespace,
+    hasEnvironment,
+    numImports,
+    numModules,
+    numAllModules,
+    lastEnvHash := envHash
+  }
+
 /--
 Run a single tactic, returning the id of the new proof statement, and the new goals.
 -/
@@ -345,6 +388,8 @@ def handler (id: RequestID) (method: String) (params: Option Structured) : E (M 
   | "unpickleEnvironment" =>
     let unpickleEnvironment: LeanSDK.UnpickleEnvironment := ← toMethodInput id params
     pure $ .response id $ toJson (← unpickleCommandSnapshot unpickleEnvironment)
+  | "getDiagnostics" =>
+    pure $ .response id $ toJson (← getDiagnostics)
   | _ => throw $ .responseError id .invalidRequest "Unknown method" none
 
 def serverLoop (stdin : IO.FS.Stream) (stdout : IO.FS.Stream) : IO Unit :=

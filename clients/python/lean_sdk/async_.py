@@ -1,16 +1,49 @@
 import asyncio
 import json
+import os
 from typing import Any, Dict, List, Optional, Union
 import jsonrpcclient
 from pathlib import Path
 import logging
 from copy import deepcopy
 
-from .schema import CommandResponse, LeanError, MessageSeverity, Sorry, TacticResponse
+from .schema import (
+    CommandResponse,
+    Diagnostics,
+    LeanError,
+    MessageSeverity,
+    Sorry,
+    TacticResponse,
+)
 from .sdk_bin_manager import SdkBinManager
 
 
 logger = logging.getLogger(__name__)
+
+
+async def get_lean_path_async(project_path: Path | str) -> str:
+    """Extracts the LEAN_PATH variable from a project path using lake."""
+    project_path = Path(project_path)
+    proc = await asyncio.create_subprocess_exec(
+        "lake",
+        "env",
+        "printenv",
+        "LEAN_PATH",
+        cwd=project_path,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    stdout, stderr = await proc.communicate()
+    stdout_str = stdout.decode().strip()
+
+    if proc.returncode != 0:
+        stderr_str = stderr.decode()
+        raise RuntimeError(
+            f"Failed to get LEAN_PATH from project {project_path}: "
+            f"return code {proc.returncode}, stdout: {stdout_str}, stderr: {stderr_str}"
+        )
+
+    return stdout_str
 
 
 class LeanRpcClientAsync:
@@ -28,7 +61,27 @@ class LeanRpcClientAsync:
         Args:
             lean_project_path: Path to the Lean project, which must have the LeanSDK as a git dependency.
         """
+        lean_project_path = Path(lean_project_path)
+
+        # Get LEAN_PATH from the project so the binary can find dependencies
+        # If this fails or returns empty, we'll try without it (Lean may still work)
+        try:
+            lean_path = await get_lean_path_async(lean_project_path)
+        except RuntimeError as e:
+            logger.warning(
+                f"Failed to get LEAN_PATH from project {lean_project_path}: {e}. "
+                "Proceeding without LEAN_PATH - imports may fail."
+            )
+            lean_path = None
+
+        print(f"lean_path: {lean_path}")
         sdk_bin_manager = SdkBinManager()
+
+        # Set up environment with LEAN_PATH if we got it
+        env = os.environ.copy()
+        if lean_path:
+            env["LEAN_PATH"] = lean_path
+
         proc = await asyncio.create_subprocess_exec(
             str(sdk_bin_manager.get_bin_path()),
             cwd=lean_project_path,
@@ -36,6 +89,7 @@ class LeanRpcClientAsync:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             bufsize=0,
+            env=env,
         )
         return cls(lean_project_path, proc)
 
@@ -128,6 +182,16 @@ class LeanRpcClientAsync:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
+    async def get_diagnostics(self) -> Union[Diagnostics, LeanError]:
+        """Get diagnostics about the current session state.
+
+        Returns information about LEAN_PATH, search path, and session state.
+        """
+        res = await self._send_request("getDiagnostics", params=None)
+        if "error" in res:
+            return LeanError(error=res["error"])
+        return Diagnostics(**res)
+
 
 class LeanSessionAsync:
     def __init__(
@@ -158,7 +222,6 @@ class LeanSessionAsync:
             res = await session.run_command(
                 "\n".join([f"import {import_}" for import_ in imports])
             )
-            print(f"Import response: {res}")
             if res.messages:
                 errors = [
                     msg for msg in res.messages if msg.severity == MessageSeverity.error

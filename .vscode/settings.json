@@ -12,5 +12,12 @@
     "editor.defaultFormatter": "charliermarsh.ruff",
   },
   "editor.formatOnSave": true,
-  "python.defaultInterpreterPath": "./src/python/.venv/bin/python"
+  "python.defaultInterpreterPath": "./src/python/.venv/bin/python",
+  "python-envs.pythonProjects": [
+    {
+      "path": "",
+      "envManager": "ms-python.python:venv",
+      "packageManager": "ms-python.python:pip"
+    }
+  ]
 }

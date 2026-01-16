@@ -5,19 +5,11 @@ defaultTargets = ["MathlibTest"]
 
 [leanOptions]
 pp.unicode.fun = true # pretty-prints `fun a ↦ b`
-autoImplicit = false
+relaxedAutoImplicit = false
+weak.linter.mathlibStandardSet = true
+maxSynthPendingDepth = 3
 
 [[require]]
 name = "mathlib"
 scope = "leanprover-community"
-
-[[require]]
-name = "LeanSDK"
-path = "../../src/LeanSDK"
-
-[[require]]
-name = "REPL"
-git = "https://github.com/leanprover-community/repl.git"
-
-[[lean_lib]]
-name = "MathlibTest"
+rev = "v4.26.0"

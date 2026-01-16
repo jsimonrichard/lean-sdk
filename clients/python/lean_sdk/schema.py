@@ -80,3 +80,50 @@ class TacticResponse(BaseModel):
         description="The list of sorries produced by the tactic",
         default=[],
     )
+
+
+class Diagnostics(BaseModel):
+    searchPath: list[str] = Field(
+        description="The current Lean search path",
+    )
+    numCommandStates: int = Field(
+        description="Number of stored command states",
+    )
+    numProofStates: int = Field(
+        description="Number of stored proof states",
+    )
+    sysroot: str = Field(
+        description="The Lean sysroot path",
+    )
+    imports: list[str] = Field(
+        description="List of imported modules in the current environment",
+        default=[],
+    )
+    modules: list[str] = Field(
+        description="List of loaded modules in the current environment",
+        default=[],
+    )
+    hasTopologyNamespace: Optional[bool] = Field(
+        description="Whether the Topology namespace is available",
+        default=None,
+    )
+    hasEnvironment: bool = Field(
+        description="Whether the last command state has an environment",
+        default=False,
+    )
+    numImports: int = Field(
+        description="Number of imports in the environment header",
+        default=0,
+    )
+    numModules: int = Field(
+        description="Number of modules in the environment header",
+        default=0,
+    )
+    numAllModules: int = Field(
+        description="Number of modules in env.allImportedModuleNames",
+        default=0,
+    )
+    lastEnvHash: Optional[str] = Field(
+        description="Hash of the last environment (for debugging)",
+        default=None,
+    )

@@ -185,4 +185,21 @@ structure UnpickleProofState where
   env : Option Nat
 deriving ToJson, FromJson
 
+/-- Diagnostics information about the current session. -/
+structure Diagnostics where
+  searchPath : System.SearchPath
+  numCommandStates : Nat
+  numProofStates : Nat
+  sysroot : String
+  imports : List Name := []
+  modules : List Name := []
+  hasTopologyNamespace : Option Bool := none
+  -- Debug info
+  hasEnvironment : Bool := false
+  numImports : Nat := 0
+  numModules : Nat := 0
+  numAllModules : Nat := 0
+  lastEnvHash : Option String := none
+deriving ToJson, FromJson
+
 end LeanSDK
