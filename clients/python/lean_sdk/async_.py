@@ -7,6 +7,7 @@ import logging
 from copy import deepcopy
 
 from .schema import CommandResponse, LeanError, MessageSeverity, Sorry, TacticResponse
+from .sdk_bin_manager import SdkBinManager
 
 
 logger = logging.getLogger(__name__)
@@ -27,10 +28,9 @@ class LeanRpcClientAsync:
         Args:
             lean_project_path: Path to the Lean project, which must have the LeanSDK as a git dependency.
         """
+        sdk_bin_manager = SdkBinManager()
         proc = await asyncio.create_subprocess_exec(
-            "lake",
-            "exe",
-            "lean-sdk",
+            str(sdk_bin_manager.get_bin_path()),
             cwd=lean_project_path,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
@@ -158,6 +158,7 @@ class LeanSessionAsync:
             res = await session.run_command(
                 "\n".join([f"import {import_}" for import_ in imports])
             )
+            print(f"Import response: {res}")
             if res.messages:
                 errors = [
                     msg for msg in res.messages if msg.severity == MessageSeverity.error

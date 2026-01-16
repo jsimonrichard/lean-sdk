@@ -5,6 +5,6 @@
     }
   ],
   "settings": {
-    "python.defaultInterpreterPath": "./src/python/.venv/bin/python"
+    "python.defaultInterpreterPath": "./clients/python/.venv/bin/python"
   }
 }
