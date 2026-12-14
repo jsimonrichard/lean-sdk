@@ -17,7 +17,8 @@ import test.utils  # noqa: F401
 @pytest.fixture
 def client():
     lean_project_path = Path(__file__).parent / "../../../test/Mathlib"
-    return LeanRpcClient(lean_project_path)
+    with LeanRpcClient(lean_project_path) as client:
+        yield client
 
 
 @pytest.fixture
