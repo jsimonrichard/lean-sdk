@@ -96,8 +96,10 @@ def test_runaway_eval_needs_a_process_kill():
     """Known limit: compiled code run by `#eval` never checks the cancel token, so the
     in-Lean timeout cannot stop it and the server does not answer. The client's timeout
     (kill the process, replay the session) is the real guarantee."""
+    sdk = SdkBinManager()
     proc = subprocess.Popen(
-        [str(SdkBinManager().get_bin_path())],
+        [str(sdk.get_bin_path())],
+        cwd=sdk.sdk_root,  # toolchain for the sysroot lookup; see test_server_protocol
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
     )

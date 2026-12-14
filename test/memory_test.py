@@ -18,6 +18,8 @@ import sys
 import time
 from pathlib import Path
 
+from run_jsonrpc_tests import lake_env_sysroot
+
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BIN = ROOT / "LeanSDK" / ".lake" / "build" / "bin" / "lean-sdk"
 HEADER = "def base : Nat := 1"
@@ -27,7 +29,8 @@ CHAIN = 5
 class Server:
     def __init__(self, binary: Path):
         self.proc = subprocess.Popen(
-            [str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=ROOT
+            [str(binary)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=ROOT,
+            env=lake_env_sysroot(),
         )
         self.next_id = 0
 

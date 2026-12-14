@@ -10,13 +10,14 @@ Usage:
   test/run_jsonrpc_tests.py [--bin PATH] [--project DIR] [test-name ...]
 
 Without --project, runs test/*.in from the repository root (the fixtures refer to files as
-`test/...`). With --project DIR (e.g. test/Mathlib), runs DIR/test/*.in from DIR under
+`test/...`), with LEAN_SYSROOT from LeanSDK's `lake env` (see `lake_env_sysroot`). With --project DIR (e.g. test/Mathlib), runs DIR/test/*.in from DIR under
 `lake env`, like upstream's Mathlib test script; build DIR first (`lake exe cache get &&
 lake build Mathlib`). Standard library only.
 """
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BIN = ROOT / "LeanSDK" / ".lake" / "build" / "bin" / "lean-sdk"
 TIMEOUT_S = 300
+
+
+def lake_env_sysroot() -> dict[str, str]:
+    """The environment for running the bare binary outside a Lake project directory.
+
+    Without LEAN_SYSROOT, the server asks `lean --print-prefix`, which the elan proxy
+    resolves from the current directory: at the repository root (no lean-toolchain) that
+    is elan's default toolchain, or an error where there is none (as in CI). Take the
+    sysroot from LeanSDK's own `lake env` instead, so it is the toolchain the binary was
+    built with. Raises CalledProcessError if `lake env` fails.
+    """
+    sysroot = subprocess.run(
+        ["lake", "env", "printenv", "LEAN_SYSROOT"],
+        cwd=ROOT / "LeanSDK", capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    if not sysroot:
+        raise RuntimeError("`lake env` in LeanSDK/ set no LEAN_SYSROOT")
+    return {**os.environ, "LEAN_SYSROOT": sysroot}
 
 
 def method_for(params: dict) -> str:
@@ -95,13 +114,15 @@ def parse_responses(stdout: bytes) -> list[dict]:
     return responses
 
 
-def run_test(command: list[str], cwd: Path, test_dir: Path, name: str) -> str | None:
+def run_test(
+    command: list[str], cwd: Path, env: dict[str, str] | None, test_dir: Path, name: str
+) -> str | None:
     """Return None on success, or a description of the first failure."""
     inputs = read_inputs(test_dir / f"{name}.in")
     expected = read_expected(test_dir / f"{name}.expected.out")
     stdin = b"".join(frame(i, method_for(p), p) for i, p in enumerate(inputs))
     proc = subprocess.run(
-        command, input=stdin, capture_output=True, cwd=cwd, timeout=TIMEOUT_S
+        command, input=stdin, capture_output=True, cwd=cwd, env=env, timeout=TIMEOUT_S
     )
     if proc.returncode != 0:
         return f"exit code {proc.returncode}; stderr:\n{proc.stderr.decode()}"
@@ -134,9 +155,9 @@ def main() -> int:
         print(f"lean-sdk binary not found at {binary}; run `lake build` in LeanSDK/")
         return 2
     if args.project is None:
-        cwd, command = ROOT, [str(binary)]
+        cwd, command, env = ROOT, [str(binary)], lake_env_sysroot()
     else:
-        cwd, command = args.project.resolve(), ["lake", "env", str(binary)]
+        cwd, command, env = args.project.resolve(), ["lake", "env", str(binary)], None
     test_dir = cwd / "test"
 
     def has_expected(p: Path) -> bool:
@@ -146,7 +167,7 @@ def main() -> int:
     names = args.names or [p.stem for p in inputs if has_expected(p)]
     failures = 0
     for name in names:
-        error = run_test(command, cwd, test_dir, name)
+        error = run_test(command, cwd, env, test_dir, name)
         print(f"{name}: {'PASSED' if error is None else 'FAILED'}")
         if error is not None:
             failures += 1

@@ -23,9 +23,15 @@ def request(request_id, method: str, params=None) -> bytes:
 
 
 def exchange(stdin: bytes) -> list[dict]:
-    """Send `stdin`, close it, and return every response; the server must exit cleanly."""
+    """Send `stdin`, close it, and return every response; the server must exit cleanly.
+
+    Runs in the LeanSDK project, so the elan proxy behind the server's sysroot lookup
+    (`lean --print-prefix`) picks the toolchain the binary was built with, not elan's
+    default (CI has none)."""
+    sdk = SdkBinManager()
     proc = subprocess.run(
-        [str(SdkBinManager().get_bin_path())],
+        [str(sdk.get_bin_path())],
+        cwd=sdk.sdk_root,
         input=stdin,
         capture_output=True,
         timeout=TIMEOUT_S,
