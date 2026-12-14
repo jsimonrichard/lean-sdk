@@ -5,23 +5,65 @@ A JSON-RPC server for Lean `v4.36.0`, built on the Lean
 
 - `LeanSDK/` is a Lake package. It depends on upstream `REPL` for everything except the
   command handlers (`LeanSDK/Commands.lean`, vendored from upstream `REPL/Main.lean` so that
-  lean-sdk can extend them) and the server (`LeanSDK/Main.lean`).
+  lean-sdk can extend them), the frontend entry point (`LeanSDK/Frontend.lean`) and the
+  server (`LeanSDK/Main.lean`).
 - The server speaks JSON-RPC 2.0 on stdin/stdout with LSP's `Content-Length` framing. Each
   method takes an upstream REPL input as `params` and returns what upstream REPL would print
   as `result`; see the table in `LeanSDK/Main.lean`. The REPL documentation below describes
   those inputs and outputs.
-- `clients/python/` holds sync and async Python clients.
+- `clients/python/` holds the Python clients.
 
 Build with `cd LeanSDK && lake build` (binary: `LeanSDK/.lake/build/bin/lean-sdk`). Run it
 under `lake env` in your own project so it can find that project's imports.
 
-Tests: `./test.sh` runs upstream REPL's test suites (`test/*.in`, and `test/Mathlib`) through
-the JSON-RPC server with `test/run_jsonrpc_tests.py`; `./test.sh --core` skips Mathlib. The
-Python client tests (`cd clients/python && uv run pytest`) use the `test/Mathlib` project.
-`test/memory_test.py` checks that `deleteEnv`/`deleteProofState` keep the server's memory
-flat (`--no-delete` shows the growth without them).
+## What lean-sdk adds to the REPL
 
+- `runCommand` options:
+  - `axioms: true`: the result lists each constant the command added, with every axiom it
+    depends on: `"axioms": [{"decl", "axioms", "line"}]`. `example`s are not kept in the
+    environment, so they are not listed.
+  - `timeoutMs`: cancels the command on expiry (Lean's own cancellation) and returns
+    `{"timeout": true, "message", "messages"}`. Code run by `#eval` may ignore cancellation;
+    then the server does not answer and the client must kill it (the Python pool does).
+  - `maxHeartbeats`: for that command only.
+- `deleteEnv {env}` and `deleteProofState {proofState}` free memory. Ids are never reused;
+  a deleted id is an error like any unknown id.
+- A failed import is reported (upstream drops the header's messages).
+- The Lean sysroot is resolved once per process, not per command (~0.5 s saved per command).
 
+Holes are plain Lean: write `(by trace_state; sorry)`. The goal comes back as an info
+message, the `sorry` as a proof state that tactic mode can fill.
+
+## Python
+
+```python
+from lean_sdk import LeanPool
+
+async with LeanPool("path/to/lake/project", size=8, default_timeout=30) as pool:
+    async with pool.session(header="import Foo") as s:
+        b1 = await s.run(code, axioms=True)          # Block: .response, .status, .proof_states
+        b2 = await s.run(code2, parent=b1)           # branches: several blocks may share a parent
+        step = await s.apply_tactic(b1.proof_states[0], "simp")
+```
+
+Processes are warmed per header. A session keeps one process; closing it deletes its envs.
+A request past its deadline (timeout + `grace_s`) gets the process killed; the session is then
+replayed on a fresh process, and replayed responses must match the recorded ones.
+`LeanRpcClientAsync` / `LeanSessionAsync` drive one process directly; `LeanRpcClient` /
+`LeanSession` are synchronous wrappers of those.
+
+Benchmark a project and header: `cd clients/python && uv run python -m lean_sdk.bench
+--project path/to/lake/project --header "import Foo"`.
+
+## Tests
+
+- `./test.sh` runs upstream REPL's test suites (`test/*.in`, and `test/Mathlib`) through the
+  JSON-RPC server with `test/run_jsonrpc_tests.py`; `./test.sh --core` skips Mathlib.
+- `cd clients/python && uv run pytest`: the Python tests, using the `test/Mathlib` project
+  (build it first; `./test.sh` does).
+- `test/memory_test.py` checks that deleting envs and proof states keeps the server's memory
+  flat (`--no-delete` shows the growth without them).
+- `clients/python/test/stress.py` runs 1000 sessions over a pool of 8, with runaway `#eval`s.
 
 # A read-eval-print-loop for Lean 4
 
