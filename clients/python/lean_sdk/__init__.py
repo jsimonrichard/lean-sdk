@@ -6,6 +6,7 @@ from pathlib import Path
 import logging
 from copy import deepcopy
 from .async_ import *  # noqa: F403
+from .sdk_bin_manager import SdkBinManager
 from .schema import CommandResponse, LeanError, MessageSeverity, Sorry, TacticResponse
 
 logger = logging.getLogger(__name__)
@@ -19,8 +20,10 @@ class LeanRpcClient:
             lean_project_path: Path to the Lean project, which must have the LeanSDK as a git dependency.
         """
         self.lean_project_path = Path(lean_project_path)
+        # `lake env` gives the server the project's LEAN_PATH, so the project need not
+        # depend on lean-sdk.
         self.process = subprocess.Popen(
-            ["lake", "exe", "lean-sdk"],
+            ["lake", "env", str(SdkBinManager().get_bin_path())],
             cwd=self.lean_project_path,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -151,8 +154,8 @@ class LeanSession:
             "runCommand", params={"cmd": command, "env": self.env}
         )
 
-        if "error" in res:
-            return LeanError(error=res["error"])
+        if "message" in res:
+            return LeanError(**res)
 
         res = CommandResponse(**res)
         self.env = res.env
@@ -190,8 +193,8 @@ class LeanTacticSession:
             "runProofStep", params={"tactic": tactic, "proofState": self.proof_state}
         )
 
-        if "error" in res:
-            return LeanError(error=res["error"])
+        if "message" in res:
+            return LeanError(**res)
 
         res = TacticResponse(**res)
         self.proof_state = res.proofState

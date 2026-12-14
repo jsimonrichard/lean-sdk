@@ -182,15 +182,9 @@ class LeanRpcClientAsync:
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.close()
 
-    async def get_diagnostics(self) -> Union[Diagnostics, LeanError]:
-        """Get diagnostics about the current session state.
-
-        Returns information about LEAN_PATH, search path, and session state.
-        """
-        res = await self._send_request("getDiagnostics", params=None)
-        if "error" in res:
-            return LeanError(error=res["error"])
-        return Diagnostics(**res)
+    async def get_diagnostics(self) -> Diagnostics:
+        """Get the server's search path, sysroot and number of stored states."""
+        return Diagnostics(**await self._send_request("getDiagnostics", params=None))
 
 
 class LeanSessionAsync:
@@ -237,8 +231,8 @@ class LeanSessionAsync:
         res = await self.client._send_request(
             "runCommand", params={"cmd": command, "env": self.env}
         )
-        if "error" in res:
-            return LeanError(error=res["error"])
+        if "message" in res:
+            return LeanError(**res)
 
         res = CommandResponse(**res)
         self.env = res.env
@@ -272,8 +266,8 @@ class LeanTacticSessionAsync:
             "runProofStep", params={"tactic": tactic, "proofState": self.proof_state}
         )
 
-        if "error" in res:
-            return LeanError(error=res["error"])
+        if "message" in res:
+            return LeanError(**res)
 
         res = TacticResponse(**res)
         self.proof_state = res.proofState

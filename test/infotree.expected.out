@@ -1,9 +1,14 @@
 {"messages":
  [{"severity": "warning",
+   "pos": {"line": 1, "column": 28},
+   "endPos": {"line": 1, "column": 39},
+   "data":
+   "Tactic `constructor` applied constructor `Nat.zero`, but `Nat.succ` also matches the goal.\n\nHint: Use `constructor!` to apply the first matching constructor without this warning:\n  [apply] constructor!"},
+  {"severity": "warning",
    "pos": {"line": 1, "column": 7},
    "endPos": {"line": 1, "column": 8},
    "data":
-   "unused variable `h`\nnote: this linter can be disabled with `set_option linter.unusedVariables false`"}],
+   "Variable name `h` is not explicitly referenced.\n\nHint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:\n  [apply] _h\n\nNote: This linter can be disabled with `set_option linter.unusedVariables false`"}],
  "infotree":
  [{"node":
    {"stx":
@@ -11,7 +16,9 @@
      {"synthetic": false,
       "start": {"line": 1, "column": 28},
       "finish": {"line": 1, "column": 39}},
-     "pp": "constructor"},
+     "pp": "constructor",
+     "kind": "Lean.Parser.Tactic.constructor",
+     "argKinds": ["constructor", "Lean.Parser.Tactic.optConfig"]},
     "name": "Lean.Parser.Tactic.constructor",
     "goalsBefore": ["h : Int\n⊢ Nat"],
     "goalsAfter": []},

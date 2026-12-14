@@ -1,6 +1,23 @@
 # LEAN SDK
 
-This is a fork of the Lean REPL project. See the old documentation below.
+A JSON-RPC server for Lean `v4.36.0`, built on the Lean
+[REPL](https://github.com/leanprover-community/repl) (`v4.36.0`), plus Python clients.
+
+- `LeanSDK/` is a Lake package. It depends on upstream `REPL` for everything except the
+  command handlers (`LeanSDK/Commands.lean`, vendored from upstream `REPL/Main.lean` so that
+  lean-sdk can extend them) and the server (`LeanSDK/Main.lean`).
+- The server speaks JSON-RPC 2.0 on stdin/stdout with LSP's `Content-Length` framing. Each
+  method takes an upstream REPL input as `params` and returns what upstream REPL would print
+  as `result`; see the table in `LeanSDK/Main.lean`. The REPL documentation below describes
+  those inputs and outputs.
+- `clients/python/` holds sync and async Python clients.
+
+Build with `cd LeanSDK && lake build` (binary: `LeanSDK/.lake/build/bin/lean-sdk`). Run it
+under `lake env` in your own project so it can find that project's imports.
+
+Tests: `./test.sh` runs upstream REPL's test suites (`test/*.in`, and `test/Mathlib`) through
+the JSON-RPC server with `test/run_jsonrpc_tests.py`; `./test.sh --core` skips Mathlib. The
+Python client tests (`cd clients/python && uv run pytest`) use the `test/Mathlib` project.
 
 
 

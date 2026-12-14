@@ -16,7 +16,7 @@ import test.utils  # noqa: F401
 
 @pytest.fixture
 def client():
-    lean_project_path = Path(__file__).parent / "../../../test/MathlibTest"
+    lean_project_path = Path(__file__).parent / "../../../test/Mathlib"
     return LeanRpcClient(lean_project_path)
 
 
@@ -47,15 +47,15 @@ def test_client(session):
 
 
 def test_imports(client):
-    session = LeanSession(client, imports=["LeanSDK.JsonRpc"])
-    res = session.run_command("#check IO.FS.Stream.writeJsonRpcMessage")
+    session = LeanSession(client, imports=["Lean.Data.Json"])
+    res = session.run_command("#check Lean.Json.compress")
     assert res == CommandResponse(
         messages=[
             Message(
                 severity=MessageSeverity.info,
                 pos=Pos(line=1, column=0),
                 endPos=Pos(line=1, column=6),
-                data="IO.FS.Stream.writeJsonRpcMessage (h : IO.FS.Stream) (msg : Lean.JsonRpc.Message) : IO Unit",
+                data="Lean.Json.compress (j : Lean.Json) : String",
             )
         ],
         sorries=[],
@@ -89,7 +89,7 @@ def test_tactic(session):
                 severity=MessageSeverity.warning,
                 pos=Pos(line=1, column=0),
                 endPos=Pos(line=1, column=7),
-                data="declaration uses 'sorry'",
+                data="declaration uses `sorry`",
             )
         ],
         sorries=[
@@ -109,7 +109,7 @@ def test_tactic(session):
     assert res == TacticResponse(
         proofState=0,
         goals=["case mp\nx y : Prop\n⊢ x → y", "case mpr\nx y : Prop\n⊢ y → x"],
-        proofStatus=None,
+        proofStatus="Incomplete: open goals remain",
         sorries=[],
     )
 
@@ -117,7 +117,7 @@ def test_tactic(session):
     assert res == TacticResponse(
         proofState=0,
         goals=["case mpr\nx y : Prop\n⊢ y → x"],
-        proofStatus=None,
+        proofStatus="Incomplete: open goals remain",
         sorries=[
             Sorry(
                 pos=None,
