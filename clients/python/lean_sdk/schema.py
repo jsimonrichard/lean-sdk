@@ -49,6 +49,13 @@ class Message(BaseModel):
     data: str = Field(
         description="The data of the message",
     )
+    kind: Optional[str] = Field(
+        description=(
+            "Lean's tag for the message, if any: 'trace' for trace messages, 'hasSorry', "
+            "a linter's name, a named error, ... A command's output (#eval) has none."
+        ),
+        default=None,
+    )
 
 
 class Sorry(BaseModel):

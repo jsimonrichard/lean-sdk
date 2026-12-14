@@ -1,7 +1,8 @@
-"""Holes written in plain Lean as `(by trace_state; sorry)`.
+"""Proof states from `sorry`, and filling them in tactic mode.
 
-lean-sdk has no hole machinery: a hole is ordinary Lean. These tests pin down what such a
-block yields through the server, which is what clients build on.
+The server has nothing hole-specific: every `sorry` in a command comes back in `sorries`
+with a proof state that `runProofStep` can work on. Clients that want named holes build
+them in Lean and send ordinary commands; these tests pin down what they build on.
 """
 
 from pathlib import Path
@@ -13,7 +14,7 @@ from lean_sdk import LeanRpcClientAsync, LeanSessionAsync, LeanTacticSessionAsyn
 from lean_sdk.schema import CommandResponse, LeanError, TacticResponse
 
 PROJECT = Path(__file__).parent / "../../../test/Mathlib"
-HOLE = "(by\n  trace_state\n  sorry)"
+SORRY = "by sorry"
 GOAL = "x y : Nat\nh : x = g y\n⊢ x = y + 1"
 
 
@@ -31,14 +32,13 @@ async def run(client, cmd, env=None) -> CommandResponse:
 
 
 @pytest.mark.asyncio
-async def test_hole_reports_goal_proof_state_and_sorry(client):
+async def test_sorry_reports_goal_proof_state_and_axiom(client):
     e0 = (await run(client, "def g (y : Nat) := y + 1")).env
     res = await run(
-        client, f"theorem t (x y : Nat) (h : x = g y) : x = y + 1 := {HOLE}\n#eval g 2", env=e0
+        client, f"theorem t (x y : Nat) (h : x = g y) : x = y + 1 := {SORRY}\n#eval g 2", env=e0
     )
     infos = [(m.pos.line, m.data) for m in res.messages if m.severity == "info"]
-    # trace_state prints the hole's goal at the hole; the block's #eval output is unaffected.
-    assert infos == [(2, GOAL), (4, "3")]
+    assert infos == [(2, "3")]  # the block's #eval output is unaffected
     [sorry] = res.sorries
     assert sorry.goal == GOAL
     assert {d.decl: d.axioms for d in res.axioms} == {"t": ["sorryAx"]}
@@ -54,19 +54,19 @@ async def test_hole_reports_goal_proof_state_and_sorry(client):
 
 
 @pytest.mark.asyncio
-async def test_children_continue_a_block_with_an_unfilled_hole(client):
-    e0 = (await run(client, f"def g (y : Nat) := y + 1\ntheorem t (y : Nat) : g y = y + 1 := {HOLE}")).env
+async def test_children_continue_a_block_with_an_unfilled_sorry(client):
+    e0 = (await run(client, f"def g (y : Nat) := y + 1\ntheorem t (y : Nat) : g y = y + 1 := {SORRY}")).env
     res = await run(client, "theorem u : g 1 = 2 := t 1", env=e0)
     assert res.messages == []
     assert {d.decl: d.axioms for d in res.axioms} == {"u": ["sorryAx"]}
 
 
 @pytest.mark.asyncio
-async def test_hole_proof_state_does_not_see_same_block_constants(client):
+async def test_sorry_proof_state_does_not_see_same_block_constants(client):
     """Upstream repl design: a sorry's proof state uses the env from before the command
     (to rule out self-reference), so constants declared earlier in the same block are
     unknown to a tactic-mode fill. Declare them in a parent block to use them."""
-    res = await run(client, f"def g (y : Nat) := y + 1\ntheorem t (y : Nat) : g y = y + 1 := {HOLE}")
+    res = await run(client, f"def g (y : Nat) := y + 1\ntheorem t (y : Nat) : g y = y + 1 := {SORRY}")
     [sorry] = res.sorries
     out = await LeanTacticSessionAsync(client, sorry).apply_tactic("simp [g]")
     assert isinstance(out, LeanError)

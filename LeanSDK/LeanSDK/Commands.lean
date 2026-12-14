@@ -20,14 +20,15 @@ import LeanSDK.JSON
 Vendored from upstream `repl` `v4.36.0` (`REPL/Main.lean`, the `namespace REPL` section), so
 that the session state and handlers can diverge from upstream where lean-sdk needs it.
 Everything else (JSON types, snapshots, frontend, info trees) is imported from the `REPL`
-package unchanged.
+package unchanged, except the response types that hold messages (see `LeanSDK.Message`).
 
 Keep the vendored part diffable against upstream; lean-sdk's own handlers go after the
 "lean-sdk additions" marker:
 `diff <(sed -n '/^namespace REPL/,/^end REPL/p' REPL/Main.lean) <(sed -n '/^namespace LeanSDK/,/lean-sdk additions/p' LeanSDK/Commands.lean)`.
 -/
 
-open Lean Elab REPL
+open Lean Elab
+open REPL hiding Message CommandResponse ProofStepResponse
 
 namespace LeanSDK
 

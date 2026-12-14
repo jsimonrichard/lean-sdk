@@ -28,10 +28,11 @@ Methods, and the upstream `repl` input each takes as `params`:
 | `getDiagnostics`      | none                                               |
 
 The `result` of each is exactly what upstream `repl` prints for that input, including
-upstream's `{"message": ...}` error object for failures such as an unknown `env`. One deliberate
-difference: for a command without `env`, the header's messages (a failed or deprecated
-import) are included; upstream drops them, so a failed import looks like an empty,
-error-free environment there.
+upstream's `{"message": ...}` error object for failures such as an unknown `env`. Two
+deliberate differences: for a command without `env`, the header's messages (a failed or
+deprecated import) are included; upstream drops them, so a failed import looks like an empty,
+error-free environment there. And messages carry Lean's `kind` when Lean tagged them (`trace`
+for trace messages; see `LeanSDK.Message`).
 
 `runCommand`'s `axioms: true` is lean-sdk's own: the result gains
 `"axioms": [{"decl", "axioms", "line"}]`, one entry per constant the command added (see
