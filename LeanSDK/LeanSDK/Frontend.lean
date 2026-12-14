@@ -103,6 +103,10 @@ def processInput (input : String) (cmdState? : Option Command.State)
   let cmdStateAfter := match frontend.maxHeartbeats? with
     | some _ => setMaxHeartbeats cmdStateAfter parentHeartbeats?
     | none => cmdStateAfter
-  return (cmdStateBefore, cmdStateAfter, messages, trees)
+  -- The header's messages (e.g. an import that failed) live in `cmdStateBefore`, but the
+  -- language processor reports only each command's own messages, so they would be lost and
+  -- a failed import would look like an empty, error-free environment.
+  let headerMessages := if cmdState?.isNone then cmdStateBefore.messages.toList else []
+  return (cmdStateBefore, cmdStateAfter, headerMessages ++ messages, trees)
 
 end LeanSDK

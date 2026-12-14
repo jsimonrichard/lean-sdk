@@ -117,3 +117,20 @@ def test_requests_are_answered_in_order():
     assert r2["result"]["env"] == 1
     assert r2["result"]["messages"][0]["data"] == "1"
     assert r3["result"]["numCommandStates"] == 2
+
+
+def test_failed_import_is_reported():
+    """The header's messages are part of the response: a failed import is not an
+    empty, error-free environment."""
+    [resp] = exchange(request(1, "runCommand", {"cmd": "import Does.Not.Exist"}))
+    [msg] = resp["result"]["messages"]
+    assert msg["severity"] == "error"
+    assert "unknown module prefix 'Does'" in msg["data"]
+
+
+def test_header_messages_are_not_repeated_for_children():
+    stdin = request(1, "runCommand", {"cmd": "import Does.Not.Exist"}) + request(
+        2, "runCommand", {"cmd": "def a : Prop := True", "env": 0}
+    )
+    _, child = exchange(stdin)
+    assert not any("Does" in m["data"] for m in child["result"].get("messages", []))
