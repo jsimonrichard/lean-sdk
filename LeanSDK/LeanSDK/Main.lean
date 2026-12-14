@@ -128,5 +128,6 @@ A Lean server that communicates via JSON-RPC on stdin and stdout.
 Options:
   --help, -h    Display this help message and exit"
     return
+  -- Once for the whole session; see `LeanSDK.processInput`.
   initSearchPath (← Lean.findSysroot)
   serverLoop (← IO.getStdin) (← IO.getStdout)
