@@ -12,3 +12,4 @@ supportInterpreter = true
 [[require]]
 name = "REPL"
 git = "https://github.com/leanprover-community/repl.git"
+rev = "v4.36.0"

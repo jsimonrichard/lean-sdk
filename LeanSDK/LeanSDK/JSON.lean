@@ -1,205 +1,55 @@
 /-
-Copyright (c) 2023 Scott Morrison. All rights reserved.
-Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Scott Morrison
+Request and response types that lean-sdk adds to upstream `REPL.JSON`.
 -/
 import Lean.Data.Json
-import Lean.Message
-import Lean.Elab.InfoTree.Main
+import REPL.JSON
 
-open Lean Elab InfoTree
+open Lean
 
 namespace LeanSDK
 
-structure CommandOptions where
-  allTactics : Option Bool := none
-  /--
-  Should be "full", "tactics", "original", or "substantive".
-  Anything else is ignored.
-  -/
-  infotree : Option String
-
-/-- Run Lean commands.
-If `env = none`, starts a new session (in which you can use `import`).
-If `env = some n`, builds on the existing environment `n`.
--/
-structure Command extends CommandOptions where
-  env : Option Nat
-  cmd : String
-deriving ToJson, FromJson
-
-/-- Process a Lean file in a fresh environment. -/
-structure File extends CommandOptions where
-  path : System.FilePath
-deriving FromJson
-
-/--
-Run a tactic in a proof state.
--/
-structure ProofStep where
-  proofState : Nat
-  tactic : String
-deriving ToJson, FromJson
-
-/-- Line and column information for error messages and sorries. -/
-structure Pos where
-  line : Nat
-  column : Nat
-deriving ToJson, FromJson
-
-/-- Severity of a message. -/
-inductive Severity
-  | trace | info | warning | error
-deriving ToJson, FromJson
-
-/-- A Lean message. -/
-structure Message where
-  pos : Pos
-  endPos : Option Pos
-  severity : Severity
-  data : String
-deriving ToJson, FromJson
-
-/-- Construct the JSON representation of a Lean message. -/
-def Message.of (m : Lean.Message) : IO Message := do pure <|
-  { pos := ⟨m.pos.line, m.pos.column⟩,
-    endPos := m.endPos.map fun p => ⟨p.line, p.column⟩,
-    severity := match m.severity with
-    | .information => .info
-    | .warning => .warning
-    | .error => .error,
-    data := (← m.data.toString).trim }
-
-/-- A Lean `sorry`. -/
-structure Sorry where
-  pos : Pos
-  endPos : Pos
-  goal : String
-  /--
-  The index of the proof state at the sorry.
-  You can use the `ProofStep` instruction to run a tactic at this state.
-  -/
-  proofState : Option Nat
-deriving FromJson
-
-instance : ToJson Sorry where
-  toJson r := Json.mkObj <| .flatten [
-    [("goal", r.goal)],
-    [("proofState", toJson r.proofState)],
-    if r.pos.line ≠ 0 then [("pos", toJson r.pos)] else [],
-    if r.endPos.line ≠ 0 then [("endPos", toJson r.endPos)] else [],
-  ]
-
-/-- Construct the JSON representation of a Lean sorry. -/
-def Sorry.of (goal : String) (pos endPos : Lean.Position) (proofState : Option Nat) : Sorry :=
-  { pos := ⟨pos.line, pos.column⟩,
-    endPos := ⟨endPos.line, endPos.column⟩,
-    goal,
-    proofState }
-
-structure Tactic where
-  pos : Pos
-  endPos : Pos
-  goals : String
-  tactic : String
-  proofState : Option Nat
-  usedConstants : Array Name
-deriving ToJson, FromJson
-
-/-- Construct the JSON representation of a Lean tactic. -/
-def Tactic.of (goals tactic : String) (pos endPos : Lean.Position) (proofState : Option Nat) (usedConstants : Array Name) : Tactic :=
-  { pos := ⟨pos.line, pos.column⟩,
-    endPos := ⟨endPos.line, endPos.column⟩,
-    goals,
-    tactic,
-    proofState,
-    usedConstants }
-
-/--
-A response to a Lean command.
-`env` can be used in later calls, to build on the stored environment.
--/
-structure CommandResponse where
+/-- Delete a stored environment. The response echoes the request. -/
+structure DeleteEnvironment where
   env : Nat
-  messages : List Message := []
-  sorries : List Sorry := []
-  tactics : List Tactic := []
-  infotree : Option Json := none
-deriving FromJson
+deriving ToJson, FromJson
 
-def Json.nonemptyList [ToJson α] (k : String) : List α → List (String × Json)
-  | [] => []
-  | l  => [⟨k, toJson l⟩]
+/-- Delete a stored proof state. The response echoes the request. -/
+structure DeleteProofState where
+  proofState : Nat
+deriving ToJson, FromJson
 
-instance : ToJson CommandResponse where
-  toJson r := Json.mkObj <| .flatten [
-    [("env", r.env)],
-    Json.nonemptyList "messages" r.messages,
-    Json.nonemptyList "sorries" r.sorries,
-    Json.nonemptyList "tactics" r.tactics,
-    match r.infotree with | some j => [("infotree", j)] | none => []
-  ]
+end LeanSDK
+
+namespace LeanSDK
+
+/-- Upstream's `REPL.Command`, plus lean-sdk's options. -/
+structure Command extends REPL.Command where
+  /--
+  List the constants this command added to the environment, each with the axioms it depends
+  on (see `DeclAxioms`).
+  -/
+  axioms : Option Bool := none
+  /--
+  Wall-clock limit in milliseconds. On expiry the command is cancelled and the result says
+  `"timeout": true`. Code run by `#eval` may not notice the cancellation; the client must then
+  kill the process.
+  -/
+  timeoutMs : Option Nat := none
+  /-- `maxHeartbeats` for this command (thousands of heartbeats, as `set_option`). -/
+  maxHeartbeats : Option Nat := none
+deriving ToJson, FromJson
 
 /--
-A response to a Lean tactic.
-`proofState` can be used in later calls, to run further tactics.
+A constant a command added, with every axiom it depends on (`Lean.collectAxioms`): trusted
+ones (`propext`, `Classical.choice`, `Quot.sound`) and untrusted ones (`sorryAx`, declared
+`axiom`s, `Lean.ofReduceBool` from `native_decide`, ...) alike. Classifying them is up to the
+client.
 -/
-structure ProofStepResponse where
-  proofState : Nat
-  goals : List String
-  messages : List Message := []
-  sorries : List Sorry := []
-  traces : List String
-deriving ToJson, FromJson
-
-instance : ToJson ProofStepResponse where
-  toJson r := Json.mkObj <| .flatten [
-    [("proofState", r.proofState)],
-    [("goals", toJson r.goals)],
-    Json.nonemptyList "messages" r.messages,
-    Json.nonemptyList "sorries" r.sorries,
-    Json.nonemptyList "traces" r.traces
-  ]
-
-/-- Json wrapper for an error. -/
-structure Error where
-  error : String
-deriving ToJson, FromJson
-
-structure PickleEnvironment where
-  env : Nat
-  pickleTo : System.FilePath
-deriving ToJson, FromJson
-
-structure UnpickleEnvironment where
-  unpickleEnvFrom : System.FilePath
-deriving ToJson, FromJson
-
-structure PickleProofState where
-  proofState : Nat
-  pickleTo : System.FilePath
-deriving ToJson, FromJson
-
-structure UnpickleProofState where
-  unpickleProofStateFrom : System.FilePath
-  env : Option Nat
-deriving ToJson, FromJson
-
-/-- Diagnostics information about the current session. -/
-structure Diagnostics where
-  searchPath : System.SearchPath
-  numCommandStates : Nat
-  numProofStates : Nat
-  sysroot : String
-  imports : List Name := []
-  modules : List Name := []
-  hasTopologyNamespace : Option Bool := none
-  -- Debug info
-  hasEnvironment : Bool := false
-  numImports : Nat := 0
-  numModules : Nat := 0
-  numAllModules : Nat := 0
-  lastEnvHash : Option String := none
+structure DeclAxioms where
+  decl : Name
+  axioms : Array Name
+  /-- The line of the declaration in the command, if Lean recorded a range for it. -/
+  line : Option Nat
 deriving ToJson, FromJson
 
 end LeanSDK

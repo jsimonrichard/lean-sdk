@@ -1,15 +1,16 @@
-{"version": "1.1.0",
+{"version": "1.3.0",
  "packagesDir": ".lake/packages",
  "packages":
  [{"url": "https://github.com/leanprover-community/repl.git",
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "41c62d2740574f9a016cac93922e53c8534a166d",
+   "rev": "1b9fdf8ab81e52ba8651207c07e405129de2ffbe",
    "name": "REPL",
    "manifestFile": "lake-manifest.json",
-   "inputRev": null,
+   "inputRev": "v4.36.0",
    "inherited": false,
    "configFile": "lakefile.toml"}],
  "name": "LeanSDK",
- "lakeDir": ".lake"}
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

@@ -2,3 +2,4 @@
 *.olean
 *.olean.tmp
 *.produced.out
+__pycache__/

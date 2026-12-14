@@ -7,10 +7,11 @@
  [{"severity": "warning",
    "pos": {"line": 1, "column": 8},
    "endPos": {"line": 1, "column": 11},
-   "data": "declaration uses 'sorry'"}],
+   "data": "declaration uses `sorry`"}],
  "env": 0}
 
 {"sorries": [{"proofState": 1, "goal": "x : Int\n⊢ x = 1"}],
+ "proofStatus": "Incomplete: open goals remain",
  "proofState": 2,
  "goals": ["x : Int\nh : x = 1\n⊢ x = x"]}
 

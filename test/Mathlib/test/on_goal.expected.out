@@ -9,12 +9,13 @@
  [{"severity": "warning",
    "pos": {"line": 1, "column": 0},
    "endPos": {"line": 1, "column": 7},
-   "data": "declaration uses 'sorry'"}],
+   "data": "declaration uses `sorry`"}],
  "env": 1}
 
 {"sorries":
  [{"proofState": 1, "goal": "x : ℝ\nh0 : |x| > 1\n⊢ x = x"},
   {"proofState": 2, "goal": "x : ℝ\nh0 : |x| > 1\nh1 : x = x\n⊢ x = x"}],
+ "proofStatus": "Incomplete: open goals remain",
  "proofState": 3,
  "goals":
  ["case pos\nx : ℝ\nh0 : |x| > 1\nh1 h2 : x = x\nh3 : x < 0\n⊢ x < 0 ∨ 2 * x > 2",

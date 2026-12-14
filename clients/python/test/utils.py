@@ -34,16 +34,24 @@ def messages_equal(a: Message, b: Message):
 def sorries_equal(a: Sorry, b: Sorry):
     a.goal = normalize_meta_vars(a.goal)
     b.goal = normalize_meta_vars(b.goal)
-    return a.pos == b.pos and a.endPos == b.endPos and a.goal == b.goal
+    return (
+        a.pos == b.pos
+        and a.endPos == b.endPos
+        and a.goal == b.goal
+        and a.proofState == b.proofState
+    )
 
 
 def command_responses_equal(a: CommandResponse, b: CommandResponse):
-    return a.messages == b.messages and a.sorries == b.sorries
+    return a.messages == b.messages and a.sorries == b.sorries and a.env == b.env
 
 
 def tactic_responses_equal(a: TacticResponse, b: TacticResponse):
     return (
-        a.goals == b.goals and a.sorries == b.sorries and a.proofStatus == b.proofStatus
+        a.goals == b.goals
+        and a.sorries == b.sorries
+        and a.proofStatus == b.proofStatus
+        and a.proofState == b.proofState
     )
 
 
