@@ -242,9 +242,13 @@ class LeanSessionAsync:
 
         return session
 
-    async def run_command(self, command: str) -> Union[CommandResponse, LeanError]:
+    async def run_command(
+        self, command: str, axioms: bool = False
+    ) -> Union[CommandResponse, LeanError]:
+        """Run `command` on this session's env. With `axioms`, the response lists each
+        constant the command added with its axioms (`CommandResponse.axioms`)."""
         res = await self.client._send_request(
-            "runCommand", params={"cmd": command, "env": self.env}
+            "runCommand", params={"cmd": command, "env": self.env, "axioms": axioms}
         )
         if "message" in res:
             return LeanError(**res)

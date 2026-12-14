@@ -16,7 +16,7 @@ Methods, and the upstream `repl` input each takes as `params`:
 
 | method                | params                                             |
 |-----------------------|----------------------------------------------------|
-| `runCommand`          | `{"cmd", "env"?, "allTactics"?, "rootGoals"?, "infotree"?}` |
+| `runCommand`          | `{"cmd", "env"?, "allTactics"?, "rootGoals"?, "infotree"?, "axioms"?}` |
 | `processFile`         | `{"path", "env"?, ...}`                            |
 | `runProofStep`        | `{"tactic", "proofState"}`                         |
 | `pickleEnvironment`   | `{"pickleTo", "env"}`                              |
@@ -30,7 +30,9 @@ Methods, and the upstream `repl` input each takes as `params`:
 The `result` of each is exactly what upstream `repl` prints for that input, including
 upstream's `{"message": ...}` error object for failures such as an unknown `env`.
 
-`deleteEnv` and `deleteProofState` are lean-sdk's own: they echo their params, or return
+`runCommand`'s `axioms: true` is lean-sdk's own: the result gains
+`"axioms": [{"decl", "axioms", "line"}]`, one entry per constant the command added (see
+`LeanSDK.declAxioms`). `deleteEnv` and `deleteProofState` are lean-sdk's own too: they echo their params, or return
 the `{"message": ...}` error for an unknown id. Ids are never reused, so a deleted id stays
 unknown. Deleting an env does not delete the proof states recorded from it.
 Malformed requests (unknown method, missing or ill-typed `params`) get a JSON-RPC error.
@@ -76,8 +78,8 @@ def handler (id : RequestID) (method : String) (params : Option Structured) :
     E (M IO) JsonRpc.Message := do
   let result : Json ← match method with
   | "runCommand" => do
-    let r : REPL.Command ← toMethodInput id params
-    pure <| toJson (← runCommand r)
+    let r : LeanSDK.Command ← toMethodInput id params
+    pure <| toJson (← runCommandWithOptions r)
   | "processFile" => do
     let r : REPL.File ← toMethodInput id params
     pure <| toJson (← processFile r)

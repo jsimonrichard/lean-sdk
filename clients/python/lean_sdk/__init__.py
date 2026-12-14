@@ -162,9 +162,11 @@ class LeanSession:
                         f"Errors in imports: {errors}. Please check your imports and try again."
                     )
 
-    def run_command(self, command: str):
+    def run_command(self, command: str, axioms: bool = False):
+        """Run `command` on this session's env. With `axioms`, the response lists each
+        constant the command added with its axioms (`CommandResponse.axioms`)."""
         res = self.client._send_request(
-            "runCommand", params={"cmd": command, "env": self.env}
+            "runCommand", params={"cmd": command, "env": self.env, "axioms": axioms}
         )
 
         if "message" in res:

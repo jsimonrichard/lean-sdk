@@ -358,4 +358,44 @@ def deleteProofState (n : DeleteProofState) : M IO (DeleteProofState ⊕ Error) 
   modify fun s => { s with proofStates := s.proofStates.erase n.proofState }
   return .inl n
 
+/--
+The constants that `snap` has and `parent?` does not, each with its axioms and line, sorted
+by line and then name (constants without a recorded line, such as generated `P.mk.inj`, first). Without a parent (a fresh header), that is every constant the
+command declared, not the imported ones.
+
+Only constants in the environment are seen: an `example` is elaborated and then discarded,
+so its axioms cannot be reported.
+-/
+def declAxioms (parent? : Option Environment) (snap : CommandSnapshot) :
+    IO (Array DeclAxioms) := do
+  -- The kernel-checked environments: the constants that actually made it in.
+  let isNew (name : Name) := !parent?.any (·.checked.get.constants.contains name)
+  let added := snap.cmdState.env.checked.get.constants.foldStage2
+    (fun (acc : Array Name) name _ => if isNew name then acc.push name else acc) #[]
+  let (decls, _) ← snap.runCommandElabM do
+    added.mapM fun decl => do
+      let axioms ← collectAxioms decl
+      let line := (← findDeclarationRanges? decl).map (·.range.pos.line)
+      return ({ decl, axioms, line } : DeclAxioms)
+  return decls.qsort fun a b =>
+    let (la, lb) := (a.line.getD 0, b.line.getD 0)
+    la < lb || (la == lb && a.decl.toString < b.decl.toString)
+
+/--
+`runCommand` with lean-sdk's options (`LeanSDK.Command`). The result is upstream's
+`CommandResponse` with, for `axioms: true`, an `axioms` field (see `declAxioms`).
+-/
+def runCommandWithOptions (s : LeanSDK.Command) : M IO (Json ⊕ Error) := do
+  let cmdStates := (← get).cmdStates
+  let parent? := s.env.bind fun i => cmdStates[i]?.map (·.cmdState.env)
+  match ← runCommand s.toCommand with
+  | .inr e => return .inr e
+  | .inl r =>
+    let mut json := toJson r
+    if s.axioms == some true then
+      let some snap := (← get).cmdStates[r.env]?
+        | throw <| IO.userError s!"runCommand recorded env {r.env} but it is missing"
+      json := json.mergeObj <| Json.mkObj [("axioms", toJson (← declAxioms parent? snap))]
+    return .inl json
+
 end LeanSDK
