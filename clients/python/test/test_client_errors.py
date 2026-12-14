@@ -78,3 +78,9 @@ async def test_diagnostics_async(client_async):
 
     after = await client_async.get_diagnostics()
     assert (after.numCommandStates, after.numProofStates) == (1, 1)
+
+
+@pytest.mark.asyncio
+async def test_create_fails_without_a_lake_project(tmp_path):
+    with pytest.raises(RuntimeError, match="Failed to get LEAN_PATH"):
+        await LeanRpcClientAsync.create(tmp_path)

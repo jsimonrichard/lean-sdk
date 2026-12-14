@@ -22,8 +22,17 @@ logger = logging.getLogger(__name__)
 
 
 async def get_lean_path_async(project_path: Path | str) -> str:
-    """Extracts the LEAN_PATH variable from a project path using lake."""
+    """Extracts the LEAN_PATH variable from a project path using lake.
+
+    Raises RuntimeError if `project_path` has no lakefile: outside a project, `lake env`
+    succeeds with only the toolchain's path, and imports would fail later instead.
+    """
     project_path = Path(project_path)
+    if not any((project_path / f).is_file() for f in ("lakefile.toml", "lakefile.lean")):
+        raise RuntimeError(
+            f"Failed to get LEAN_PATH: {project_path} is not a Lake project "
+            "(no lakefile.toml or lakefile.lean)"
+        )
     proc = await asyncio.create_subprocess_exec(
         "lake",
         "env",
@@ -71,31 +80,20 @@ class LeanRpcClientAsync:
 
     @classmethod
     async def create(cls, lean_project_path: Path | str):
-        """Initialize the LeanRPC client.
+        """Start a lean-sdk server for a Lean project.
 
         Args:
-            lean_project_path: Path to the Lean project, which must have the LeanSDK as a git dependency.
+            lean_project_path: A built Lake project. The server gets its LEAN_PATH (from
+                `lake env`), so it can import the project's modules and dependencies.
+
+        Raises:
+            RuntimeError: if `lake env printenv LEAN_PATH` fails in that project.
         """
         lean_project_path = Path(lean_project_path)
-
-        # Get LEAN_PATH from the project so the binary can find dependencies
-        # If this fails or returns empty, we'll try without it (Lean may still work)
-        try:
-            lean_path = await get_lean_path_async(lean_project_path)
-        except RuntimeError as e:
-            logger.warning(
-                f"Failed to get LEAN_PATH from project {lean_project_path}: {e}. "
-                "Proceeding without LEAN_PATH - imports may fail."
-            )
-            lean_path = None
-
-        print(f"lean_path: {lean_path}")
+        lean_path = await get_lean_path_async(lean_project_path)
+        logger.debug("LEAN_PATH for %s: %s", lean_project_path, lean_path)
+        env = {**os.environ, "LEAN_PATH": lean_path}
         sdk_bin_manager = SdkBinManager()
-
-        # Set up environment with LEAN_PATH if we got it
-        env = os.environ.copy()
-        if lean_path:
-            env["LEAN_PATH"] = lean_path
 
         proc = await asyncio.create_subprocess_exec(
             str(sdk_bin_manager.get_bin_path()),
