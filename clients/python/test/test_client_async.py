@@ -19,7 +19,9 @@ import test.utils  # noqa: F401
 @pytest_asyncio.fixture
 async def client():
     lean_project_path = Path(__file__).parent / "../../../test/Mathlib"
-    return await LeanRpcClientAsync.create(lean_project_path)
+    client = await LeanRpcClientAsync.create(lean_project_path)
+    yield client
+    await client.aclose()
 
 
 @pytest_asyncio.fixture

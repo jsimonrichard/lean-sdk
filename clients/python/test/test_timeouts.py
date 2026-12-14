@@ -22,7 +22,9 @@ MEDIUM = "example : ∀ n < 50, n * n ≥ 0 := by decide"
 
 @pytest_asyncio.fixture
 async def client():
-    return await LeanRpcClientAsync.create(PROJECT)
+    client = await LeanRpcClientAsync.create(PROJECT)
+    yield client
+    await client.aclose()
 
 
 async def run(client, cmd, env=None, **kwargs):

@@ -1,12 +1,9 @@
-import asyncio
-import json
-import os
 from typing import Any, Dict, List, Optional, Union
-import jsonrpcclient
 from pathlib import Path
 import logging
 from copy import deepcopy
 
+from .process import LeanProcess, LeanServerError
 from .schema import (
     CommandResponse,
     Diagnostics,
@@ -15,44 +12,9 @@ from .schema import (
     Sorry,
     TacticResponse,
 )
-from .sdk_bin_manager import SdkBinManager
 
 
 logger = logging.getLogger(__name__)
-
-
-async def get_lean_path_async(project_path: Path | str) -> str:
-    """Extracts the LEAN_PATH variable from a project path using lake.
-
-    Raises RuntimeError if `project_path` has no lakefile: outside a project, `lake env`
-    succeeds with only the toolchain's path, and imports would fail later instead.
-    """
-    project_path = Path(project_path)
-    if not any((project_path / f).is_file() for f in ("lakefile.toml", "lakefile.lean")):
-        raise RuntimeError(
-            f"Failed to get LEAN_PATH: {project_path} is not a Lake project "
-            "(no lakefile.toml or lakefile.lean)"
-        )
-    proc = await asyncio.create_subprocess_exec(
-        "lake",
-        "env",
-        "printenv",
-        "LEAN_PATH",
-        cwd=project_path,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    stdout, stderr = await proc.communicate()
-    stdout_str = stdout.decode().strip()
-
-    if proc.returncode != 0:
-        stderr_str = stderr.decode()
-        raise RuntimeError(
-            f"Failed to get LEAN_PATH from project {project_path}: "
-            f"return code {proc.returncode}, stdout: {stdout_str}, stderr: {stderr_str}"
-        )
-
-    return stdout_str
 
 
 def _run_params(
@@ -71,129 +33,46 @@ def _run_params(
 
 
 class LeanRpcClientAsync:
-    def __init__(
-        self, lean_project_path: Path | str, process: asyncio.subprocess.Process
-    ):
+    """A lean-sdk server for one Lake project (see `LeanProcess` for the transport)."""
+
+    def __init__(self, lean_project_path: Path | str, process: LeanProcess):
         self.lean_project_path = Path(lean_project_path)
         self.process = process
-        self.proc_lock = asyncio.Lock()
 
     @classmethod
-    async def create(cls, lean_project_path: Path | str):
+    async def create(cls, lean_project_path: Path | str, **start_options):
         """Start a lean-sdk server for a Lean project.
 
         Args:
             lean_project_path: A built Lake project. The server gets its LEAN_PATH (from
                 `lake env`), so it can import the project's modules and dependencies.
+            start_options: passed to `LeanProcess.start` (e.g. `max_address_space_bytes`).
 
         Raises:
-            RuntimeError: if `lake env printenv LEAN_PATH` fails in that project.
+            RuntimeError: if the LEAN_PATH lookup fails, e.g. not a Lake project.
         """
-        lean_project_path = Path(lean_project_path)
-        lean_path = await get_lean_path_async(lean_project_path)
-        logger.debug("LEAN_PATH for %s: %s", lean_project_path, lean_path)
-        env = {**os.environ, "LEAN_PATH": lean_path}
-        sdk_bin_manager = SdkBinManager()
-
-        proc = await asyncio.create_subprocess_exec(
-            str(sdk_bin_manager.get_bin_path()),
-            cwd=lean_project_path,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            bufsize=0,
-            env=env,
-        )
-        return cls(lean_project_path, proc)
-
-    def _to_message_bytes(
-        self, method: str, params: Optional[Dict[str, Any] | List[Any]] = None
-    ) -> bytes:
-        """
-        Convert request to a JSON-RPC message with the correct headers.
-
-        Args:
-            method: The RPC method to call
-            params: Optional parameters for the method
-
-        Returns:
-            The JSON-RPC message as a bytes object (in UTF-8)
-        """
-        json_request = jsonrpcclient.request(method, params)
-        request_str = json.dumps(json_request, ensure_ascii=False)
-        request_bytes = request_str.encode("utf-8")
-        content_length = len(request_bytes)
-        return (
-            f"Content-Length: {content_length}\r\n\r\n".encode("utf-8") + request_bytes
-        )
-
-    async def _write_message(
-        self, method: str, params: Optional[Dict[str, Any] | List[Any]] = None
-    ):
-        """Write a JSON-RPC message to the LeanRPC server."""
-        message = self._to_message_bytes(method, params)
-
-        self.process.stdin.write(message)
-        await self.process.stdin.drain()
-
-    async def _read_response(self) -> Any:
-        """Read the response from the LeanRPC server."""
-
-        # Read the response header
-        header = (await self.process.stdout.readline()).decode("utf-8").strip()
-        if not header.startswith("Content-Length: "):
-            raise RuntimeError(f"Invalid response header: {header}")
-
-        # Parse content length
-        content_length = int(header.split(": ")[1])
-
-        # Skip the blank line
-        await self.process.stdout.readline()
-
-        # Read the response body
-        response_bytes = await self.process.stdout.read(content_length)
-        response_str = response_bytes.decode("utf-8")
-        # Parse the response
-        return jsonrpcclient.parse(json.loads(response_str))
+        process = await LeanProcess.start(lean_project_path, **start_options)
+        return cls(lean_project_path, process)
 
     async def _send_request(
         self, method: str, params: Optional[Dict[str, Any] | List[Any]] = None
     ) -> Any:
-        """Send a JSON-RPC request to the LeanRPC server.
+        """Send a request and return its result; JSON-RPC errors raise LeanServerError."""
+        return await self.process.request(method, params)
 
-        Args:
-            method: The RPC method to call
-            params: Optional parameters for the method
+    async def aclose(self) -> None:
+        """Stop the server."""
+        await self.process.close()
 
-        Returns:
-            The response from the server
-        """
-        logger.debug(f"Sending message: {method}: {json.dumps(params, indent=4)}")
+    def close(self) -> None:
+        """Kill the server now (use `aclose` to let it exit)."""
+        self.process.kill()
 
-        async with self.proc_lock:
-            await self._write_message(method, params)
-            response = await self._read_response()
-
-        if isinstance(response, jsonrpcclient.Ok):
-            logger.debug(f"Received response: {json.dumps(response.result, indent=4)}")
-            return response.result
-        else:
-            raise RuntimeError(f"Error from the lean server: {response.message}")
-
-    def close(self):
-        """Close the connection to the LeanRPC server."""
-        if self.process:
-            self.process.stdin.close()
-            self.process.stdout.close()
-            self.process.stderr.close()
-            self.process.terminate()
-            self.process.wait()
-
-    def __enter__(self):
+    async def __aenter__(self):
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        self.close()
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await self.aclose()
 
     async def delete_env(self, env: int) -> Optional[LeanError]:
         """Free a stored environment. Its id stays unknown afterwards (ids are never reused).

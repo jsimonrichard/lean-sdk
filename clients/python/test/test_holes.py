@@ -19,7 +19,9 @@ GOAL = "x y : Nat\nh : x = g y\n⊢ x = y + 1"
 
 @pytest_asyncio.fixture
 async def client():
-    return await LeanRpcClientAsync.create(PROJECT)
+    client = await LeanRpcClientAsync.create(PROJECT)
+    yield client
+    await client.aclose()
 
 
 async def run(client, cmd, env=None) -> CommandResponse:

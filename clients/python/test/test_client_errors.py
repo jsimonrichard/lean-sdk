@@ -26,7 +26,9 @@ def client():
 
 @pytest_asyncio.fixture
 async def client_async():
-    return await LeanRpcClientAsync.create(PROJECT)
+    client = await LeanRpcClientAsync.create(PROJECT)
+    yield client
+    await client.aclose()
 
 
 def test_unknown_env(client):
