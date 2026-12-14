@@ -12,6 +12,7 @@ import REPL.Lean.InfoTree
 import REPL.Lean.InfoTree.ToJson
 import REPL.Snapshots
 import LeanSDK.Frontend
+import LeanSDK.JSON
 
 /-!
 # Command handlers
@@ -35,14 +36,18 @@ structure State where
   Environment snapshots after complete declarations.
   The user can run a declaration in a given environment using `{"cmd": "def f := 37", "env": 17}`.
   -/
-  cmdStates : Array CommandSnapshot := #[]
+  cmdStates : Std.HashMap Nat CommandSnapshot := {}
   /--
   Proof states after individual tactics.
   The user can run a tactic in a given proof state using `{"tactic": "exact 42", "proofState": 5}`.
   Declarations with containing `sorry` record a proof state at each sorry,
   and report the numerical index for the recorded state at each sorry.
   -/
-  proofStates : Array ProofSnapshot := #[]
+  proofStates : Std.HashMap Nat ProofSnapshot := {}
+  /-- The id the next recorded `CommandSnapshot` gets. Ids are never reused. -/
+  nextEnvId : Nat := 0
+  /-- The id the next recorded `ProofSnapshot` gets. Ids are never reused. -/
+  nextProofStateId : Nat := 0
 
 /--
 The Lean REPL monad.
@@ -55,14 +60,15 @@ variable [Monad m] [MonadLiftT IO m]
 
 /-- Record an `CommandSnapshot` into the REPL state, returning its index for future use. -/
 def recordCommandSnapshot (state : CommandSnapshot) : M m Nat := do
-  let id := (← get).cmdStates.size
-  modify fun s => { s with cmdStates := s.cmdStates.push state }
+  let id := (← get).nextEnvId
+  modify fun s => { s with cmdStates := s.cmdStates.insert id state, nextEnvId := id + 1 }
   return id
 
 /-- Record a `ProofSnapshot` into the REPL state, returning its index for future use. -/
 def recordProofSnapshot (proofState : ProofSnapshot) : M m Nat := do
-  let id := (← get).proofStates.size
-  modify fun s => { s with proofStates := s.proofStates.push proofState }
+  let id := (← get).nextProofStateId
+  modify fun s =>
+    { s with proofStates := s.proofStates.insert id proofState, nextProofStateId := id + 1 }
   return id
 
 def sorries (trees : List InfoTree) (env? : Option Environment) (rootGoals? : Option (List MVarId))
@@ -332,5 +338,24 @@ def runProofStep (s : ProofStep) : M IO (ProofStepResponse ⊕ Error) := do
       return .inl (← createProofStepReponse proofState' proofState)
     catch ex =>
       return .inr ⟨"Lean error:\n" ++ ex.toString⟩
+
+/-! ## lean-sdk additions (not in upstream) -/
+
+/--
+Forget a `CommandSnapshot`. Its memory is freed once nothing else refers to it: proof states
+recorded from that command keep their own reference until they are deleted too.
+-/
+def deleteEnv (n : DeleteEnvironment) : M IO (DeleteEnvironment ⊕ Error) := do
+  unless (← get).cmdStates.contains n.env do
+    return .inr ⟨"Unknown environment."⟩
+  modify fun s => { s with cmdStates := s.cmdStates.erase n.env }
+  return .inl n
+
+/-- Forget a `ProofSnapshot`. -/
+def deleteProofState (n : DeleteProofState) : M IO (DeleteProofState ⊕ Error) := do
+  unless (← get).proofStates.contains n.proofState do
+    return .inr ⟨"Unknown proof state."⟩
+  modify fun s => { s with proofStates := s.proofStates.erase n.proofState }
+  return .inl n
 
 end LeanSDK

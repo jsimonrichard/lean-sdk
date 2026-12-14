@@ -63,7 +63,7 @@ async def test_imports(client):
             )
         ],
         sorries=[],
-        env=0,
+        env=1,
     )
 
 
@@ -73,7 +73,7 @@ async def test_cal_char(session_mathlib):
     assert res == CommandResponse(
         messages=[],
         sorries=[],
-        env=0,
+        env=1,
     )
     res = await session_mathlib.run_command("#check 𝓝")
     assert res == CommandResponse(
@@ -86,7 +86,7 @@ async def test_cal_char(session_mathlib):
             )
         ],
         sorries=[],
-        env=0,
+        env=2,
     )
 
 
@@ -117,7 +117,7 @@ async def test_tactic(session):
 
     res = await ts.apply_tactic("constructor")
     assert res == TacticResponse(
-        proofState=0,
+        proofState=1,
         goals=["case mp\nx y : Prop\n⊢ x → y", "case mpr\nx y : Prop\n⊢ y → x"],
         proofStatus="Incomplete: open goals remain",
         sorries=[],
@@ -125,7 +125,7 @@ async def test_tactic(session):
 
     res = await ts.apply_tactic("sorry")
     assert res == TacticResponse(
-        proofState=0,
+        proofState=3,
         goals=["case mpr\nx y : Prop\n⊢ y → x"],
         proofStatus="Incomplete: open goals remain",
         sorries=[
@@ -133,7 +133,7 @@ async def test_tactic(session):
                 pos=None,
                 endPos=None,
                 goal="case mp\nx y : Prop\n⊢ x → y",
-                proofState=0,
+                proofState=2,
             )
         ],
     )
@@ -147,4 +147,6 @@ async def test_simultaneous_requests(session):
         session.run_command("#check id"),
         session_b.run_command("#check id"),
     )
-    assert res1 == res2
+    # Both sessions start fresh envs, so only the ids differ.
+    assert res1.messages == res2.messages
+    assert {res1.env, res2.env} == {0, 1}

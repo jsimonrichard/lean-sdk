@@ -23,10 +23,16 @@ Methods, and the upstream `repl` input each takes as `params`:
 | `unpickleEnvironment` | `{"unpickleEnvFrom"}`                              |
 | `pickleProofState`    | `{"pickleTo", "proofState"}`                       |
 | `unpickleProofState`  | `{"unpickleProofStateFrom", "env"?}`               |
+| `deleteEnv`           | `{"env"}`                                          |
+| `deleteProofState`    | `{"proofState"}`                                   |
 | `getDiagnostics`      | none                                               |
 
 The `result` of each is exactly what upstream `repl` prints for that input, including
 upstream's `{"message": ...}` error object for failures such as an unknown `env`.
+
+`deleteEnv` and `deleteProofState` are lean-sdk's own: they echo their params, or return
+the `{"message": ...}` error for an unknown id. Ids are never reused, so a deleted id stays
+unknown. Deleting an env does not delete the proof states recorded from it.
 Malformed requests (unknown method, missing or ill-typed `params`) get a JSON-RPC error.
 -/
 
@@ -90,6 +96,12 @@ def handler (id : RequestID) (method : String) (params : Option Structured) :
   | "unpickleProofState" => do
     let r : REPL.UnpickleProofState ← toMethodInput id params
     pure <| toJson (← unpickleProofSnapshot r)
+  | "deleteEnv" => do
+    let r : DeleteEnvironment ← toMethodInput id params
+    pure <| toJson (← deleteEnv r)
+  | "deleteProofState" => do
+    let r : DeleteProofState ← toMethodInput id params
+    pure <| toJson (← deleteProofState r)
   | "getDiagnostics" =>
     pure <| toJson (← getDiagnostics)
   | _ => throw <| .responseError id .methodNotFound s!"Unknown method: {method}" none

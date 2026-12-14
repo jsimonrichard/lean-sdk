@@ -18,6 +18,8 @@ under `lake env` in your own project so it can find that project's imports.
 Tests: `./test.sh` runs upstream REPL's test suites (`test/*.in`, and `test/Mathlib`) through
 the JSON-RPC server with `test/run_jsonrpc_tests.py`; `./test.sh --core` skips Mathlib. The
 Python client tests (`cd clients/python && uv run pytest`) use the `test/Mathlib` project.
+`test/memory_test.py` checks that `deleteEnv`/`deleteProofState` keep the server's memory
+flat (`--no-delete` shows the growth without them).
 
 
 

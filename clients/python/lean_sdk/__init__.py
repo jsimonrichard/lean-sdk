@@ -103,6 +103,19 @@ class LeanRpcClient:
         else:
             raise RuntimeError(f"Error from the lean server: {response.message}")
 
+    def delete_env(self, env: int) -> Optional[LeanError]:
+        """Free a stored environment. Its id stays unknown afterwards (ids are never reused).
+
+        Proof states recorded from that environment are not deleted with it.
+        """
+        res = self._send_request("deleteEnv", params={"env": env})
+        return LeanError(**res) if "message" in res else None
+
+    def delete_proof_state(self, proof_state: int) -> Optional[LeanError]:
+        """Free a stored proof state. Its id stays unknown afterwards."""
+        res = self._send_request("deleteProofState", params={"proofState": proof_state})
+        return LeanError(**res) if "message" in res else None
+
     def close(self):
         """Close the connection to the LeanRPC server."""
         if self.process:

@@ -23,6 +23,9 @@ jobs:
     - name: Upstream repl tests through JSON-RPC (core and Mathlib)
       run: ./test.sh
 
+    - name: Memory stays flat when envs and proof states are deleted
+      run: python3 test/memory_test.py --iterations 2000 --max-growth-mib 20
+
     - name: Python client tests
       working-directory: clients/python
       run: uv run pytest

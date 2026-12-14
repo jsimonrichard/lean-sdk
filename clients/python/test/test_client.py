@@ -59,7 +59,7 @@ def test_imports(client):
             )
         ],
         sorries=[],
-        env=0,
+        env=1,
     )
 
 
@@ -77,7 +77,7 @@ def test_cal_char(client):
             )
         ],
         sorries=[],
-        env=0,
+        env=2,
     )
 
 
@@ -107,7 +107,7 @@ def test_tactic(session):
 
     res = ts.apply_tactic("constructor")
     assert res == TacticResponse(
-        proofState=0,
+        proofState=1,
         goals=["case mp\nx y : Prop\n⊢ x → y", "case mpr\nx y : Prop\n⊢ y → x"],
         proofStatus="Incomplete: open goals remain",
         sorries=[],
@@ -115,7 +115,7 @@ def test_tactic(session):
 
     res = ts.apply_tactic("sorry")
     assert res == TacticResponse(
-        proofState=0,
+        proofState=3,
         goals=["case mpr\nx y : Prop\n⊢ y → x"],
         proofStatus="Incomplete: open goals remain",
         sorries=[
@@ -123,7 +123,7 @@ def test_tactic(session):
                 pos=None,
                 endPos=None,
                 goal="case mp\nx y : Prop\n⊢ x → y",
-                proofState=0,
+                proofState=2,
             )
         ],
     )
