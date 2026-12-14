@@ -5,12 +5,16 @@ description = "Lean SDK for Python"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "ipykernel>=6.29.5",
     "pydantic>=2.11.3",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.3.5", "pytest-asyncio>=0.26.0", "rich>=14.0.0"]
+dev = [
+    "ipykernel>=6.29.5",  # for exploration.ipynb
+    "pytest>=8.3.5",
+    "pytest-asyncio>=0.26.0",
+    "rich>=14.0.0",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -41,8 +41,11 @@ Add the client to a uv project:
 lean-sdk = { git = "https://github.com/jsimonrichard/lean-sdk", subdirectory = "clients/python" }
 ```
 
-(and `lean-sdk` in `dependencies`). The package includes the server's sources and builds the
-server on first use, which needs `lake` on the `PATH` and network access once.
+(and `lean-sdk` in `dependencies`); add `tag = "v4.36.0-sdk.N"` to pin a release. The
+package includes the server's sources and builds the server on first use, which needs `lake`
+on the `PATH` and network access once. To use a prebuilt server instead (e.g. on machines
+without network access), set `LEAN_SDK_BIN` to its path; it must be an existing file, or
+starting a server raises.
 
 ```python
 from lean_sdk import LeanPool
