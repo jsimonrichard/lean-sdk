@@ -26,6 +26,9 @@ Build with `cd LeanSDK && lake build` (binary: `LeanSDK/.lake/build/bin/lean-sdk
   - `maxHeartbeats`: for that command only.
 - `deleteEnv {env}` and `deleteProofState {proofState}` free memory. Ids are never reused;
   a deleted id is an error like any unknown id.
+- Messages carry Lean's `kind` (their tag, as `lean --json` reports it), so that trace
+  messages (`kind: "trace"`) can be told from a command's output; see
+  [Messages and output](#messages-and-output).
 - A failed import is reported (upstream drops the header's messages).
 - The Lean sysroot is resolved once per process, not per command (~0.5 s saved per command).
 
@@ -120,7 +123,8 @@ goal and a numeric label for the proof state at the `sorry`, for use in tactic m
 <-- {"jsonrpc": "2.0", "id": 3, "result": {
       "env": 2,
       "messages": [{"severity": "warning", "pos": {"line": 1, "column": 8},
-                    "endPos": {"line": 1, "column": 9}, "data": "declaration uses `sorry`"}],
+                    "endPos": {"line": 1, "column": 9}, "data": "declaration uses `sorry`",
+                    "kind": "hasSorry"}],
       "sorries": [{"pos": {"line": 1, "column": 38}, "endPos": {"line": 1, "column": 43},
                    "goal": "x : Nat\n⊢ x + 0 = x", "proofState": 0}]}}
 ```
@@ -161,8 +165,32 @@ lean-sdk's own options:
        "cmd": "example : (List.range 200).sum = 19900 := by decide"}}
   <-- {"jsonrpc": "2.0", "id": 6, "result": {"env": 5, "messages": [{"severity": "error",
         "pos": {"line": 1, "column": 45}, "endPos": {"line": 1, "column": 51},
-        "data": "(deterministic) timeout at `whnf`, maximum number of heartbeats (10) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command."}]}}
+        "data": "(deterministic) timeout at `whnf`, maximum number of heartbeats (10) has been reached\n\nNote: Use `set_option maxHeartbeats <num>` to set the limit.\n\nHint: Additional diagnostic information may be available using the `set_option diagnostics true` command.",
+        "kind": "runtime.maxHeartbeats"}]}}
   ```
+
+#### Messages and output
+
+Each message has a `severity` (`info`, `warning` or `error`), a position range in the command
+(`pos`, `endPos`), its text (`data`), and, if Lean tagged it, its `kind`: `trace` for trace
+messages, `hasSorry`, a linter's name, a named error, ... (`kind` is lean-sdk's own).
+
+What a command prints comes back as info messages. Everything one `#eval` prints, on stdout
+or stderr, is a single message at that `#eval` (Lean's own capture), so `pos.line` is the
+line of the `#eval` that produced it, even when the printing happens in a function it
+calls. One `#eval` can produce several messages at the same position (a `dbg_trace`, then
+the value); they come in the order Lean produced them. Trace messages are info messages
+too, at the command or term they trace; their `kind` is `trace`, while a command's output
+has no `kind`:
+
+```jsonrpc
+--> {"jsonrpc": "2.0", "id": 7, "method": "runCommand", "params": {"env": 0,
+     "cmd": "def greet (n : Nat) : IO Unit := IO.println s!\"hello {n}\"\n#eval greet f\nset_option trace.Meta.Tactic.simp.rewrite true in\nexample : 0 + 2 = 2 := by simp"}}
+<-- {"jsonrpc": "2.0", "id": 7, "result": {"env": 6, "messages": [
+      {"severity": "info", "pos": {"line": 2, "column": 0}, "endPos": {"line": 2, "column": 5}, "data": "hello 2"},
+      {"severity": "info", "pos": {"line": 4, "column": 26}, "endPos": {"line": 4, "column": 30}, "kind": "trace",
+       "data": "[Meta.Tactic.simp.rewrite] Nat.zero_add:1000:\n      0 + 2\n    ==>\n      2\n[Meta.Tactic.simp.rewrite] eq_self:1000:\n      2 = 2\n    ==>\n      True"}]}}
+```
 
 For a command without `env`, the result includes the header's messages (a failed or
 deprecated import); upstream drops them, so a failed import looks like an empty, error-free
@@ -174,12 +202,12 @@ Runs a tactic on a proof state from a `sorry` (or from `allTactics`, `rootGoals`
 earlier step). The result is a new proof state, its goals, and whether the proof is complete:
 
 ```jsonrpc
---> {"jsonrpc": "2.0", "id": 7, "method": "runProofStep", "params": {"tactic": "induction x", "proofState": 0}}
-<-- {"jsonrpc": "2.0", "id": 7, "result": {"proofState": 1,
+--> {"jsonrpc": "2.0", "id": 8, "method": "runProofStep", "params": {"tactic": "induction x", "proofState": 0}}
+<-- {"jsonrpc": "2.0", "id": 8, "result": {"proofState": 1,
       "goals": ["case zero\n⊢ 0 + 0 = 0", "case succ\nn✝ : Nat\na✝ : n✝ + 0 = n✝\n⊢ n✝ + 1 + 0 = n✝ + 1"],
       "proofStatus": "Incomplete: open goals remain"}}
---> {"jsonrpc": "2.0", "id": 8, "method": "runProofStep", "params": {"tactic": "all_goals simp", "proofState": 1}}
-<-- {"jsonrpc": "2.0", "id": 8, "result": {"proofState": 2, "goals": [], "proofStatus": "Completed"}}
+--> {"jsonrpc": "2.0", "id": 9, "method": "runProofStep", "params": {"tactic": "all_goals simp", "proofState": 1}}
+<-- {"jsonrpc": "2.0", "id": 9, "result": {"proofState": 2, "goals": [], "proofStatus": "Completed"}}
 ```
 
 A `sorry` in the tactic adds `sorries` with further proof states. A proof state from a
@@ -191,8 +219,8 @@ constants declared earlier in the same command; declare them in a parent command
 Runs a whole file, relative to the server's working directory, as one command:
 
 ```jsonrpc
---> {"jsonrpc": "2.0", "id": 9, "method": "processFile", "params": {"path": "test/file.lean", "allTactics": true}}
-<-- {"jsonrpc": "2.0", "id": 9, "result": {"env": 6, "tactics": [{"tactic": "exact rfl", "proofState": 3,
+--> {"jsonrpc": "2.0", "id": 10, "method": "processFile", "params": {"path": "test/file.lean", "allTactics": true}}
+<-- {"jsonrpc": "2.0", "id": 10, "result": {"env": 7, "tactics": [{"tactic": "exact rfl", "proofState": 3,
       "pos": {"line": 5, "column": 29}, "endPos": {"line": 5, "column": 38}, "goals": "⊢ f + g = 39",
       "usedConstants": ["f", "g", "instHAdd", "HAdd.hAdd", "Nat", "instAddNat", "rfl"]}]}}
 ```
@@ -203,15 +231,15 @@ Environments and proof states can be saved to `.olean` files and loaded into a s
 has the same imports available:
 
 ```jsonrpc
---> {"jsonrpc": "2.0", "id": 10, "method": "pickleEnvironment", "params": {"pickleTo": "/tmp/lean-sdk-env.olean", "env": 0}}
-<-- {"jsonrpc": "2.0", "id": 10, "result": {"env": 0}}
---> {"jsonrpc": "2.0", "id": 11, "method": "unpickleEnvironment", "params": {"unpickleEnvFrom": "/tmp/lean-sdk-env.olean"}}
-<-- {"jsonrpc": "2.0", "id": 11, "result": {"env": 7}}
---> {"jsonrpc": "2.0", "id": 12, "method": "pickleProofState", "params": {"pickleTo": "/tmp/lean-sdk-ps.olean", "proofState": 0}}
-<-- {"jsonrpc": "2.0", "id": 12, "result": {"proofState": 4, "goals": ["x : Nat\n⊢ x + 0 = x"],
+--> {"jsonrpc": "2.0", "id": 11, "method": "pickleEnvironment", "params": {"pickleTo": "/tmp/lean-sdk-env.olean", "env": 0}}
+<-- {"jsonrpc": "2.0", "id": 11, "result": {"env": 0}}
+--> {"jsonrpc": "2.0", "id": 12, "method": "unpickleEnvironment", "params": {"unpickleEnvFrom": "/tmp/lean-sdk-env.olean"}}
+<-- {"jsonrpc": "2.0", "id": 12, "result": {"env": 8}}
+--> {"jsonrpc": "2.0", "id": 13, "method": "pickleProofState", "params": {"pickleTo": "/tmp/lean-sdk-ps.olean", "proofState": 0}}
+<-- {"jsonrpc": "2.0", "id": 13, "result": {"proofState": 4, "goals": ["x : Nat\n⊢ x + 0 = x"],
       "proofStatus": "Incomplete: open goals remain"}}
---> {"jsonrpc": "2.0", "id": 13, "method": "unpickleProofState", "params": {"unpickleProofStateFrom": "/tmp/lean-sdk-ps.olean"}}
-<-- {"jsonrpc": "2.0", "id": 13, "result": {"proofState": 5, "goals": ["x : Nat\n⊢ x + 0 = x"],
+--> {"jsonrpc": "2.0", "id": 14, "method": "unpickleProofState", "params": {"unpickleProofStateFrom": "/tmp/lean-sdk-ps.olean"}}
+<-- {"jsonrpc": "2.0", "id": 14, "result": {"proofState": 5, "goals": ["x : Nat\n⊢ x + 0 = x"],
       "proofStatus": "Incomplete: open goals remain"}}
 ```
 
@@ -227,12 +255,12 @@ any id never issued (ids are never reused). Deleting an env does not delete the 
 recorded from it.
 
 ```jsonrpc
---> {"jsonrpc": "2.0", "id": 14, "method": "deleteEnv", "params": {"env": 1}}
-<-- {"jsonrpc": "2.0", "id": 14, "result": {"env": 1}}
---> {"jsonrpc": "2.0", "id": 15, "method": "runCommand", "params": {"cmd": "#eval f", "env": 1}}
-<-- {"jsonrpc": "2.0", "id": 15, "result": {"message": "Unknown environment."}}
---> {"jsonrpc": "2.0", "id": 16, "method": "deleteProofState", "params": {"proofState": 2}}
-<-- {"jsonrpc": "2.0", "id": 16, "result": {"proofState": 2}}
+--> {"jsonrpc": "2.0", "id": 15, "method": "deleteEnv", "params": {"env": 1}}
+<-- {"jsonrpc": "2.0", "id": 15, "result": {"env": 1}}
+--> {"jsonrpc": "2.0", "id": 16, "method": "runCommand", "params": {"cmd": "#eval f", "env": 1}}
+<-- {"jsonrpc": "2.0", "id": 16, "result": {"message": "Unknown environment."}}
+--> {"jsonrpc": "2.0", "id": 17, "method": "deleteProofState", "params": {"proofState": 2}}
+<-- {"jsonrpc": "2.0", "id": 17, "result": {"proofState": 2}}
 ```
 
 ### `getDiagnostics`
@@ -240,8 +268,8 @@ recorded from it.
 The server's search path and sysroot, and how many envs and proof states it holds:
 
 ```jsonrpc
---> {"jsonrpc": "2.0", "id": 17, "method": "getDiagnostics"}
-<-- {"jsonrpc": "2.0", "id": 17, "result": {"numCommandStates": 6, "numProofStates": 5, "searchPath": "…", "sysroot": "…"}}
+--> {"jsonrpc": "2.0", "id": 18, "method": "getDiagnostics"}
+<-- {"jsonrpc": "2.0", "id": 18, "result": {"numCommandStates": 7, "numProofStates": 5, "searchPath": "…", "sysroot": "…"}}
 ```
 
 ### Errors
@@ -251,8 +279,8 @@ with upstream's `{"message": ...}` object, as in the `deleteEnv` example. A malf
 (unknown method, missing or ill-typed `params`, a bad header) gets a JSON-RPC `error`:
 
 ```jsonrpc
---> {"jsonrpc": "2.0", "id": 18, "method": "frobnicate", "params": {}}
-<-- {"jsonrpc": "2.0", "id": 18, "error": {"code": -32601, "message": "Unknown method: frobnicate"}}
+--> {"jsonrpc": "2.0", "id": 19, "method": "frobnicate", "params": {}}
+<-- {"jsonrpc": "2.0", "id": 19, "error": {"code": -32601, "message": "Unknown method: frobnicate"}}
 ```
 
 ## Tests

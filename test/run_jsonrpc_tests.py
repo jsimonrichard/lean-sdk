@@ -4,7 +4,8 @@
 Each `.in` file holds upstream `repl` inputs separated by blank lines. Every input is sent
 as a JSON-RPC request whose method is chosen from the input's shape, exactly as upstream's
 `parse` chooses a handler. The `result` of each response must equal the corresponding JSON
-value in the `.expected.out` file (compared as JSON, not as text).
+value in the `.expected.out` file (compared as JSON, not as text), once the messages' `kind`
+is dropped: lean-sdk adds it (`LeanSDK.Message`) and upstream's fixtures predate it.
 
 Usage:
   test/run_jsonrpc_tests.py [--bin PATH] [--project DIR] [test-name ...]
@@ -114,6 +115,14 @@ def parse_responses(stdout: bytes) -> list[dict]:
     return responses
 
 
+def upstream_view(result):
+    """`result` without what lean-sdk adds to upstream's messages (their `kind`)."""
+    if isinstance(result, dict) and isinstance(result.get("messages"), list):
+        messages = [{k: v for k, v in m.items() if k != "kind"} for m in result["messages"]]
+        return {**result, "messages": messages}
+    return result
+
+
 def run_test(
     command: list[str], cwd: Path, env: dict[str, str] | None, test_dir: Path, name: str
 ) -> str | None:
@@ -134,7 +143,7 @@ def run_test(
     for i, (resp, want) in enumerate(zip(responses, expected)):
         if resp.get("id") != i or "result" not in resp:
             return f"request {i}: bad response {json.dumps(resp)}"
-        if resp["result"] != want:
+        if upstream_view(resp["result"]) != want:
             return (
                 f"request {i} ({json.dumps(inputs[i])}):\n"
                 f"  got:      {json.dumps(resp['result'], ensure_ascii=False)}\n"
