@@ -7,6 +7,18 @@ import logging
 from copy import deepcopy
 from .async_ import *  # noqa: F403
 from .async_ import _run_params
+from .pool import (  # noqa: F401
+    Block,
+    HeaderError,
+    LeanPool,
+    ProofState,
+    ReplayMismatch,
+    Session,
+    SessionBroken,
+    TacticStep,
+    block_status,
+)
+from .process import LeanProcess, LeanServerDied, LeanServerError, LeanServerTimeout  # noqa: F401
 from .sdk_bin_manager import SdkBinManager
 from .schema import CommandResponse, LeanError, MessageSeverity, Sorry, TacticResponse
 
