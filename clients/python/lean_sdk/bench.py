@@ -9,7 +9,7 @@ Reports:
 - sessions per second per core, over a pool.
 
 The workload uses only core Lean on top of the header: each session runs 5 blocks with
-branching (one with a hole written as `(by trace_state; sorry)`) and proves the hole. Every
+branching (one with a `sorry`) and proves the `sorry`'s proof state (the "hole"). Every
 block must succeed as expected; a failure aborts the benchmark rather than skewing it.
 """
 
@@ -84,7 +84,7 @@ async def session_workload(pool: LeanPool, header: str, i: int, run_s: list, hol
     async with pool.session(header) as s:
         b1 = await timed(s.run(f"def base : Nat := {i}"), run_s)
         b2 = await timed(s.run(
-            f"theorem h : base + 0 = {i} := (by\n  trace_state\n  sorry)", parent=b1), run_s)
+            f"theorem h : base + 0 = {i} := by sorry", parent=b1), run_s)
         b3 = await timed(s.run("#eval base * 2", parent=b1), run_s)
         b4 = await timed(s.run("#eval base + 1", parent=b1), run_s)
         b5 = await timed(s.run(f"theorem c : base = {i} := rfl", parent=b2, axioms=True), run_s)

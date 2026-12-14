@@ -56,10 +56,11 @@ async def one_session(pool: LeanPool, i: int, runaway: bool, timeout: float, sta
         b1 = await s.run(f"def base : Nat := {i}" + (f"\n{LOOP}" if runaway else ""), timeout=timeout)
         check(stats, b1.status == "ok", f"s{i} b1 {b1.status} {b1.response}")
         b2 = await s.run(
-            f"theorem h : base + 0 = {i} := (by\n  trace_state\n  sorry)", parent=b1, timeout=timeout
+            f"theorem h : base + 0 = {i} := by sorry", parent=b1, timeout=timeout
         )
         check(stats, b2.status == "sorry", f"s{i} b2 {b2.status}")
-        check(stats, infos(b2) == [f"⊢ base + 0 = {i}"], f"s{i} b2 trace {infos(b2)}")
+        goals = [p.goal for p in b2.proof_states]
+        check(stats, goals == [f"⊢ base + 0 = {i}"], f"s{i} b2 goals {goals}")
         b3 = await s.run("#eval base * 2", parent=b1, timeout=timeout)
         check(stats, infos(b3) == [str(2 * i)], f"s{i} b3 {infos(b3)}")
         if runaway:
