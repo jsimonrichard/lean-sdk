@@ -16,7 +16,7 @@ Methods, and the upstream `repl` input each takes as `params`:
 
 | method                | params                                             |
 |-----------------------|----------------------------------------------------|
-| `runCommand`          | `{"cmd", "env"?, "allTactics"?, "rootGoals"?, "infotree"?, "axioms"?}` |
+| `runCommand`          | `{"cmd", "env"?, "allTactics"?, "rootGoals"?, "infotree"?, "axioms"?, "timeoutMs"?, "maxHeartbeats"?}` |
 | `processFile`         | `{"path", "env"?, ...}`                            |
 | `runProofStep`        | `{"tactic", "proofState"}`                         |
 | `pickleEnvironment`   | `{"pickleTo", "env"}`                              |
@@ -32,7 +32,10 @@ upstream's `{"message": ...}` error object for failures such as an unknown `env`
 
 `runCommand`'s `axioms: true` is lean-sdk's own: the result gains
 `"axioms": [{"decl", "axioms", "line"}]`, one entry per constant the command added (see
-`LeanSDK.declAxioms`). `deleteEnv` and `deleteProofState` are lean-sdk's own too: they echo their params, or return
+`LeanSDK.declAxioms`). Its `timeoutMs` cancels the command on expiry and returns
+`{"timeout": true, "message", "messages"}` (see `LeanSDK.runCommandWithOptions`; code run by
+`#eval` may ignore the cancellation and hang the server), and `maxHeartbeats` limits that
+command alone. `deleteEnv` and `deleteProofState` are lean-sdk's own too: they echo their params, or return
 the `{"message": ...}` error for an unknown id. Ids are never reused, so a deleted id stays
 unknown. Deleting an env does not delete the proof states recorded from it.
 Malformed requests (unknown method, missing or ill-typed `params`) get a JSON-RPC error.

@@ -4,10 +4,19 @@ from pydantic import BaseModel, Field
 
 
 class LeanError(BaseModel):
-    """Upstream `repl`'s error object, returned as a JSON-RPC result (e.g. unknown env)."""
+    """Upstream `repl`'s error object, returned as a JSON-RPC result (e.g. unknown env),
+    or a timed-out command (`timeout`)."""
 
     message: str = Field(
         description="The error message",
+    )
+    timeout: bool = Field(
+        description="The command hit its timeoutMs and was cancelled",
+        default=False,
+    )
+    messages: list["Message"] = Field(
+        description="With timeout: the messages Lean produced before cancellation",
+        default=[],
     )
 
 
@@ -112,3 +121,6 @@ class Diagnostics(BaseModel):
     numProofStates: int = Field(
         description="Number of stored proof states",
     )
+
+
+LeanError.model_rebuild()

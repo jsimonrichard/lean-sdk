@@ -6,6 +6,7 @@ from pathlib import Path
 import logging
 from copy import deepcopy
 from .async_ import *  # noqa: F403
+from .async_ import _run_params
 from .sdk_bin_manager import SdkBinManager
 from .schema import CommandResponse, LeanError, MessageSeverity, Sorry, TacticResponse
 
@@ -162,11 +163,16 @@ class LeanSession:
                         f"Errors in imports: {errors}. Please check your imports and try again."
                     )
 
-    def run_command(self, command: str, axioms: bool = False):
-        """Run `command` on this session's env. With `axioms`, the response lists each
-        constant the command added with its axioms (`CommandResponse.axioms`)."""
+    def run_command(
+        self,
+        command: str,
+        axioms: bool = False,
+        timeout_ms: Optional[int] = None,
+        max_heartbeats: Optional[int] = None,
+    ):
+        """Run `command` on this session's env; see `LeanSessionAsync.run_command`."""
         res = self.client._send_request(
-            "runCommand", params={"cmd": command, "env": self.env, "axioms": axioms}
+            "runCommand", params=_run_params(command, self.env, axioms, timeout_ms, max_heartbeats)
         )
 
         if "message" in res:

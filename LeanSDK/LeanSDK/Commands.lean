@@ -22,8 +22,9 @@ that the session state and handlers can diverge from upstream where lean-sdk nee
 Everything else (JSON types, snapshots, frontend, info trees) is imported from the `REPL`
 package unchanged.
 
-Keep this file diffable against upstream:
-`diff <(sed -n '/^namespace REPL/,/^end REPL/p' REPL/Main.lean) LeanSDK/Commands.lean`.
+Keep the vendored part diffable against upstream; lean-sdk's own handlers go after the
+"lean-sdk additions" marker:
+`diff <(sed -n '/^namespace REPL/,/^end REPL/p' REPL/Main.lean) <(sed -n '/^namespace LeanSDK/,/lean-sdk additions/p' LeanSDK/Commands.lean)`.
 -/
 
 open Lean Elab REPL
@@ -270,7 +271,8 @@ def unpickleProofSnapshot (n : UnpickleProofState) : M IO (ProofStepResponse ⊕
 /--
 Run a command, returning the id of the new environment, and any messages and sorries.
 -/
-def runCommand (s : REPL.Command) : M IO (CommandResponse ⊕ Error) := do
+def runCommand (s : REPL.Command) (frontend : FrontendOptions := {}) :
+    M IO (CommandResponse ⊕ Error) := do
   let (cmdSnapshot?, notFound) ← do match s.env with
   | none => pure (none, false)
   | some i => do match (← get).cmdStates[i]? with
@@ -280,7 +282,7 @@ def runCommand (s : REPL.Command) : M IO (CommandResponse ⊕ Error) := do
     return .inr ⟨"Unknown environment."⟩
   let initialCmdState? := cmdSnapshot?.map fun c => c.cmdState
   let (initialCmdState, cmdState, messages, trees) ← try
-    LeanSDK.processInput s.cmd initialCmdState?
+    LeanSDK.processInput s.cmd initialCmdState? (frontend := frontend)
   catch ex =>
     return .inr ⟨ex.toString⟩
   let messages ← messages.mapM fun m => Message.of m
@@ -382,15 +384,56 @@ def declAxioms (parent? : Option Environment) (snap : CommandSnapshot) :
     la < lb || (la == lb && a.decl.toString < b.decl.toString)
 
 /--
+Arm a wall-clock timeout: after `ms` milliseconds, unless `finish` was called first, set
+`tk`. Returns `finish`, which reports whether the timeout fired. Either way exactly one side
+wins, so a command that completes just as the timer fires counts as timed out (fail closed).
+
+The watchdog polls every 10 ms and exits once the command finishes, so finished commands
+leave no sleeping thread behind.
+-/
+def armTimeout (ms : Nat) (tk : IO.CancelToken) : IO (IO Bool) := do
+  -- 0: running, 1: finished in time, 2: timed out
+  let state ← IO.mkRef (0 : Nat)
+  let deadline := (← IO.monoMsNow) + ms
+  discard <| IO.asTask (prio := .dedicated) do
+    while (← state.get) == 0 do
+      if (← IO.monoMsNow) ≥ deadline then
+        if ← state.modifyGet fun s => if s == 0 then (true, 2) else (false, s) then
+          tk.set
+        break
+      IO.sleep 10
+  return state.modifyGet fun s => if s == 0 then (false, 1) else (s == 2, s)
+
+/--
 `runCommand` with lean-sdk's options (`LeanSDK.Command`). The result is upstream's
 `CommandResponse` with, for `axioms: true`, an `axioms` field (see `declAxioms`).
+
+When `timeoutMs` expires the command is cancelled, and the result is
+`{"timeout": true, "message", "messages"}` with the messages Lean produced up to that point.
+The env and proof states it recorded are deleted, since they come from an incomplete command.
 -/
 def runCommandWithOptions (s : LeanSDK.Command) : M IO (Json ⊕ Error) := do
   let cmdStates := (← get).cmdStates
   let parent? := s.env.bind fun i => cmdStates[i]?.map (·.cmdState.env)
-  match ← runCommand s.toCommand with
+  let firstProofState := (← get).nextProofStateId
+  let cancelTk ← IO.CancelToken.new
+  let finish? ← s.timeoutMs.mapM (armTimeout · cancelTk)
+  let result ← runCommand s.toCommand { cancelTk? := cancelTk, maxHeartbeats? := s.maxHeartbeats }
+  let timedOut ← match finish? with
+    | some finish => finish
+    | none => pure false
+  match result with
   | .inr e => return .inr e
   | .inl r =>
+    if timedOut then
+      modify fun st => { st with
+        cmdStates := st.cmdStates.erase r.env
+        proofStates := (List.range' firstProofState (st.nextProofStateId - firstProofState)).foldl
+          (·.erase ·) st.proofStates }
+      return .inl <| Json.mkObj [
+        ("timeout", true),
+        ("message", s!"Command timed out after {s.timeoutMs.getD 0} ms."),
+        ("messages", toJson r.messages)]
     let mut json := toJson r
     if s.axioms == some true then
       let some snap := (← get).cmdStates[r.env]?

@@ -46,6 +46,21 @@ async def get_lean_path_async(project_path: Path | str) -> str:
     return stdout_str
 
 
+def _run_params(
+    command: str,
+    env: Optional[int],
+    axioms: bool,
+    timeout_ms: Optional[int],
+    max_heartbeats: Optional[int],
+) -> Dict[str, Any]:
+    params: Dict[str, Any] = {"cmd": command, "env": env, "axioms": axioms}
+    if timeout_ms is not None:
+        params["timeoutMs"] = timeout_ms
+    if max_heartbeats is not None:
+        params["maxHeartbeats"] = max_heartbeats
+    return params
+
+
 class LeanRpcClientAsync:
     def __init__(
         self, lean_project_path: Path | str, process: asyncio.subprocess.Process
@@ -243,12 +258,21 @@ class LeanSessionAsync:
         return session
 
     async def run_command(
-        self, command: str, axioms: bool = False
+        self,
+        command: str,
+        axioms: bool = False,
+        timeout_ms: Optional[int] = None,
+        max_heartbeats: Optional[int] = None,
     ) -> Union[CommandResponse, LeanError]:
-        """Run `command` on this session's env. With `axioms`, the response lists each
-        constant the command added with its axioms (`CommandResponse.axioms`)."""
+        """Run `command` on this session's env.
+
+        With `axioms`, the response lists each constant the command added with its axioms
+        (`CommandResponse.axioms`). On `timeout_ms` expiry the server cancels the command and
+        returns `LeanError(timeout=True)`; code run by `#eval` may ignore that and hang the
+        server. `max_heartbeats` limits this command as `set_option maxHeartbeats` does.
+        """
         res = await self.client._send_request(
-            "runCommand", params={"cmd": command, "env": self.env, "axioms": axioms}
+            "runCommand", params=_run_params(command, self.env, axioms, timeout_ms, max_heartbeats)
         )
         if "message" in res:
             return LeanError(**res)

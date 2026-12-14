@@ -29,6 +29,14 @@ structure Command extends REPL.Command where
   on (see `DeclAxioms`).
   -/
   axioms : Option Bool := none
+  /--
+  Wall-clock limit in milliseconds. On expiry the command is cancelled and the result says
+  `"timeout": true`. Code run by `#eval` may not notice the cancellation; the client must then
+  kill the process.
+  -/
+  timeoutMs : Option Nat := none
+  /-- `maxHeartbeats` for this command (thousands of heartbeats, as `set_option`). -/
+  maxHeartbeats : Option Nat := none
 deriving ToJson, FromJson
 
 /--
